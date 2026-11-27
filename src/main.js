@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import { getElevationFeet, getZoneName, getNextSkyPreset } from './site_math.js';
+import {
+  getElevationFeet,
+  getZoneName,
+  getNextSkyPreset,
+  getLatLon,
+  getCompassInfo,
+} from './site_math.js';
 import { createWorld } from './world.js';
 import { createPlayer } from './player.js';
 import { createGameplay } from './gameplay.js';
@@ -36,7 +42,7 @@ function init() {
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(58, width / height, 0.15, 280);
+  const camera = new THREE.PerspectiveCamera(58, width / height, 0.15, 1300);
 
   const world = createWorld(scene, renderer);
   const player = createPlayer(scene, camera, renderer.domElement);
@@ -196,6 +202,7 @@ function init() {
     },
     getState() {
       const pos = player.getPosition();
+      const yaw = typeof player.getYaw === 'function' ? player.getYaw() : 0;
       return {
         skyPreset: world.getSkyPreset(),
         operatingMode: world.getOperatingMode(),
@@ -205,6 +212,8 @@ function init() {
           y: Number(pos.y.toFixed(3)),
           z: Number(pos.z.toFixed(3)),
         },
+        latLon: getLatLon(pos.x, pos.z),
+        compass: getCompassInfo(yaw),
         zone: getZoneName(pos.x, pos.z),
         altitudeFt: Math.round(getElevationFeet(pos.y)),
         progress: gameplay.getProgress(),

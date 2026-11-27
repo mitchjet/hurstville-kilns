@@ -8,9 +8,9 @@ import {
   RIVER_WATER_Y,
 } from './site_math.js';
 
-const SPAWN_X = 0;
-const SPAWN_Z = 6;
-const SPAWN_YAW = 0; // Facing -Z directly toward the four Hurstville Lime Kilns
+const SPAWN_X = -10.5;
+const SPAWN_Z = 3.0;
+const SPAWN_YAW = -1.933; // Facing ESE directly toward the four Hurstville Lime Kilns & wooded bluff
 
 const PLAYER_RADIUS = 0.48;
 const WALK_SPEED = 5.2;
@@ -25,18 +25,18 @@ const STEEP_STEP_HEIGHT = 0.35;
 const MAX_STEP_DISTANCE = 0.32;
 const DOWNHILL_SNAP_HEIGHT = 0.32;
 
-const FOLLOW_DEFAULT_DIST = 7.2;
+const FOLLOW_DEFAULT_DIST = 7.8;
 const FOLLOW_MIN_DIST = 4.5;
-const FOLLOW_MAX_DIST = 14.0;
-const FOLLOW_DEFAULT_PITCH = 0.24;
+const FOLLOW_MAX_DIST = 16.0;
+const FOLLOW_DEFAULT_PITCH = 0.22;
 const FOLLOW_MIN_PITCH = -0.18;
 const FOLLOW_MAX_PITCH = 1.15;
 const FOLLOW_TARGET_HEIGHT = 1.55;
 const FOLLOW_GROUND_CLEARANCE = 0.8;
 
-const ORBIT_DEFAULT_DIST = 14.0;
+const ORBIT_DEFAULT_DIST = 18.0;
 const ORBIT_MIN_DIST = 6.0;
-const ORBIT_MAX_DIST = 38.0;
+const ORBIT_MAX_DIST = 85.0;
 const ORBIT_DEFAULT_PITCH = 0.42;
 const ORBIT_MIN_PITCH = 0.08;
 const ORBIT_MAX_PITCH = 1.25;
@@ -898,6 +898,10 @@ export function createPlayer(scene, camera, domElement) {
     return { x: state.x, y: state.y, z: state.z };
   }
 
+  function getYaw() {
+    return camYaw;
+  }
+
   function teleport(x, z, yaw) {
     const safeCoords = clampToWalkableBounds(x, z);
     const initialY = getTerrainHeight(safeCoords.x, safeCoords.z);
@@ -955,6 +959,7 @@ export function createPlayer(scene, camera, domElement) {
     toggleCameraMode,
     getCameraMode,
     getPosition,
+    getYaw,
     teleport,
     wasDragging,
     dispose,

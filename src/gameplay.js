@@ -7,6 +7,8 @@ import {
   getZoneName,
   getNearestInfoPoint,
   createInfoTracker,
+  getLatLon,
+  getCompassInfo,
 } from './site_math.js';
 
 const UNDISCOVERED_STYLE = {
@@ -488,6 +490,8 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
   // DOM References
   const elZone = document.getElementById('hud-zone');
   const elAltitude = document.getElementById('hud-altitude');
+  const elCoords = document.getElementById('hud-coords');
+  const elCompass = document.getElementById('hud-compass');
   const elProgress = document.getElementById('hud-progress');
   const elProgressDot = document.getElementById('hud-progress-dot');
   const elProgressFill = document.getElementById('hud-progress-fill');
@@ -734,6 +738,8 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
   let nearestPointId = null;
   let lastZoneText = '';
   let lastAltitudeText = '';
+  let lastCoordsText = '';
+  let lastCompassText = '';
   let lastProximityId = null;
   let lastProximityVisible = false;
 
@@ -919,6 +925,11 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
       const pos = player.getPosition();
       const zone = getZoneName(pos.x, pos.z);
       const altText = `${Math.round(getElevationFeet(pos.y))} ft ASL`;
+      const coordsText = getLatLon(pos.x, pos.z).formatted;
+      const yaw = typeof player.getYaw === 'function' ? player.getYaw() : 0;
+      const comp = getCompassInfo(yaw);
+      const compassText = `${comp.cardinal} ${String(comp.degrees).padStart(3, '0')}°`;
+
       if (elZone && zone !== lastZoneText) {
         elZone.textContent = zone;
         lastZoneText = zone;
@@ -926,6 +937,14 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
       if (elAltitude && altText !== lastAltitudeText) {
         elAltitude.textContent = altText;
         lastAltitudeText = altText;
+      }
+      if (elCoords && coordsText !== lastCoordsText) {
+        elCoords.textContent = coordsText;
+        lastCoordsText = coordsText;
+      }
+      if (elCompass && compassText !== lastCompassText) {
+        elCompass.textContent = compassText;
+        lastCompassText = compassText;
       }
     }
 
@@ -1173,6 +1192,21 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
       if (elAltitude && altText !== lastAltitudeText) {
         elAltitude.textContent = altText;
         lastAltitudeText = altText;
+      }
+
+      const coordsText = getLatLon(pos.x, pos.z).formatted;
+      if (elCoords && coordsText !== lastCoordsText) {
+        elCoords.textContent = coordsText;
+        lastCoordsText = coordsText;
+      }
+
+      if (elCompass && typeof player.getYaw === 'function') {
+        const comp = getCompassInfo(player.getYaw());
+        const compassText = `${comp.cardinal} ${String(comp.degrees).padStart(3, '0')}°`;
+        if (compassText !== lastCompassText) {
+          elCompass.textContent = compassText;
+          lastCompassText = compassText;
+        }
       }
 
       const nearest = getNearestInfoPoint(pos.x, pos.z, PROXIMITY_RADIUS);

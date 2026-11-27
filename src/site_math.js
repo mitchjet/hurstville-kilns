@@ -1,42 +1,69 @@
-// Pure ES module spatial math, terrain, collision, sky presets, and historical data
-// for the Hurstville Lime Kilns 3D explorer. Zero Three.js dependencies.
+// Pure geographic, topographic, and site-math module for Hurstville Lime Kilns
+// Backed by real USGS 3DEP 1-meter Bare-Earth LiDAR DEM and OpenStreetMap polylines.
+// Zero Three.js dependencies so Node.js unit tests can import directly.
+//
+// Coordinate frame (True North-Up, metric):
+//   Origin (0, 0) = 42.096708 N, 90.682506 W (park apron just west of the kilns)
+//   +X = East, -X = West, -Z = North, +Z = South, +Y = Up (meters relative to BASE_ELEVATION_M)
+
+import {
+  DEM_META,
+  INNER_DEM_SPEC,
+  OUTER_DEM_SPEC,
+  OSM_FEATURES,
+} from './dem_data.js';
 
 export const FT_TO_M = 0.3048;
-export const M_TO_FT = 1 / 0.3048;
-export const BASE_ELEVATION_FT = 685;
-export const RIVER_WATER_Y = -2.2;
+export const M_TO_FT = 1 / FT_TO_M;
+
+export const ORIGIN_LAT = DEM_META.originLat;
+export const ORIGIN_LON = DEM_META.originLon;
+export const BASE_ELEVATION_M = DEM_META.baseElevationM; // 200.80 m ASL
+export const BASE_ELEVATION_FT = BASE_ELEVATION_M * M_TO_FT; // ~658.8 ft ASL
+
+// Real USGS water surface of the North Fork Maquoketa River (~196.6 m / 645 ft ASL)
+export const RIVER_WATER_Y = -4.2;
+// Real shallow creek surface of Hurstville Branch north of the bluff (~198.2 m / 650 ft ASL)
+export const BRANCH_WATER_Y = -2.6;
 
 export const WORLD_BOUNDS = {
-  minX: -65,
-  maxX: 65,
-  minZ: -52,
-  maxZ: 88,
+  minX: OUTER_DEM_SPEC.minX, // -240 (West across US-61 & marsh)
+  maxX: OUTER_DEM_SPEC.maxX, //  660 (East across North Fork Maquoketa River & 785 ft Quarry Bluff)
+  minZ: OUTER_DEM_SPEC.minZ, // -350 (North past Hurstville Branch & river bend)
+  maxZ: OUTER_DEM_SPEC.maxZ, //  400 (South along Hurstville Rd & valley)
 };
 
+// Walkable exploration bounds covering the park, kilns, US-61 roadside, 730 ft limestone bluff,
+// Hurstville Branch, and the trail down to the North Fork Maquoketa River western bank.
 export const WALKABLE_BOUNDS = {
-  minX: -46,
-  maxX: 46,
-  minZ: -32,
-  maxZ: 30,
+  minX: -125,
+  maxX: 430,
+  minZ: -175,
+  maxZ: 155,
 };
 
-export const RIVER_WALK_MAX_Z = 28.5;
-
+// Historic Hurstville draw kiln specifications: ~24 ft high stone base, ~16 ft wide at base
 export const KILN_SPEC = {
   baseWidthFt: 16,
   stoneHeightFt: 24,
-  baseWidthM: 16 * FT_TO_M,
-  stoneHeightM: 24 * FT_TO_M,
+  baseWidthM: 16 * FT_TO_M, // 4.8768 m
+  stoneHeightM: 24 * FT_TO_M, // 7.3152 m
   stackHeightM: 4.6,
 };
+
+// Real aerial-verified bearing of the 4 kilns: lined up SSW-to-NNE along the foot of the bluff,
+// front draw arches facing WNW (-0.935, -0.354) toward the gravel turnaround and Hurstville Rd.
+export const KILN_FACING_NORMAL = { x: -0.935, z: -0.354 };
+export const KILN_ROW_ROTATION_Y = Math.atan2(KILN_FACING_NORMAL.x, KILN_FACING_NORMAL.z); // ~ -1.933 rad
 
 export const KILNS = [
   {
     id: 'kiln-1',
     index: 0,
-    name: 'Kiln #1 — West Draw Kiln',
-    x: -15,
-    z: -15.5,
+    name: 'North Draw Kiln (Kiln #1)',
+    x: 22.0,
+    z: -21.0,
+    rotationY: KILN_ROW_ROTATION_Y,
     baseWidth: KILN_SPEC.baseWidthM,
     baseDepth: KILN_SPEC.baseWidthM,
     stoneHeight: KILN_SPEC.stoneHeightM,
@@ -46,9 +73,10 @@ export const KILNS = [
   {
     id: 'kiln-2',
     index: 1,
-    name: 'Kiln #2 — Wooden Hopper Kiln',
-    x: -5,
-    z: -15.5,
+    name: 'Center-North Kiln (Kiln #2)',
+    x: 17.0,
+    z: -4.0,
+    rotationY: KILN_ROW_ROTATION_Y,
     baseWidth: KILN_SPEC.baseWidthM,
     baseDepth: KILN_SPEC.baseWidthM,
     stoneHeight: KILN_SPEC.stoneHeightM,
@@ -58,9 +86,10 @@ export const KILNS = [
   {
     id: 'kiln-3',
     index: 2,
-    name: 'Kiln #3 — Central-East Draw Kiln',
-    x: 5,
-    z: -15.5,
+    name: 'Center-South Kiln (Kiln #3)',
+    x: 10.0,
+    z: 14.0,
+    rotationY: KILN_ROW_ROTATION_Y,
     baseWidth: KILN_SPEC.baseWidthM,
     baseDepth: KILN_SPEC.baseWidthM,
     stoneHeight: KILN_SPEC.stoneHeightM,
@@ -70,9 +99,10 @@ export const KILNS = [
   {
     id: 'kiln-4',
     index: 3,
-    name: 'Kiln #4 — East Draw Kiln',
-    x: 15,
-    z: -15.5,
+    name: 'South Draw Kiln (Kiln #4)',
+    x: 2.0,
+    z: 32.0,
+    rotationY: KILN_ROW_ROTATION_Y,
     baseWidth: KILN_SPEC.baseWidthM,
     baseDepth: KILN_SPEC.baseWidthM,
     stoneHeight: KILN_SPEC.stoneHeightM,
@@ -81,159 +111,193 @@ export const KILNS = [
   },
 ];
 
+// Helper to place oriented retaining walls flush against the real bluff toe between/flanking kilns
+function makeOrientedWall(id, cx, cz, length, thickness, height, rotationY = KILN_ROW_ROTATION_Y) {
+  const halfL = length * 0.5;
+  const halfT = thickness * 0.5;
+  const cos = Math.abs(Math.cos(rotationY));
+  const sin = Math.abs(Math.sin(rotationY));
+  const ex = halfL * cos + halfT * sin;
+  const ez = halfL * sin + halfT * cos;
+  return {
+    id,
+    x: cx,
+    z: cz,
+    length,
+    thickness,
+    height,
+    rotationY,
+    // Axis-aligned bounding envelope (kept for compatibility with tests & broadphase)
+    minX: cx - ex,
+    maxX: cx + ex,
+    minZ: cz - ez,
+    maxZ: cz + ez,
+  };
+}
+
+// Stone retaining walls recessed ~2.4 m ESE into the bluff toe behind and between the 4 kilns
 export const RETAINING_WALLS = [
-  {
-    id: 'retaining-wall-west',
-    minX: -24.0,
-    maxX: -18.5,
-    minZ: -19.0,
-    maxZ: -14.5,
-    height: 5.2,
-    baseY: 0.35,
-  },
-  {
-    id: 'retaining-wall-link-1-2',
-    minX: -12.3,
-    maxX: -7.7,
-    minZ: -19.5,
-    maxZ: -16.2,
-    height: 5.8,
-    baseY: 0.35,
-  },
-  {
-    id: 'retaining-wall-link-2-3',
-    minX: -2.3,
-    maxX: 2.3,
-    minZ: -19.5,
-    maxZ: -16.2,
-    height: 5.8,
-    baseY: 0.35,
-  },
-  {
-    id: 'retaining-wall-link-3-4',
-    minX: 7.7,
-    maxX: 12.3,
-    minZ: -19.5,
-    maxZ: -16.2,
-    height: 5.8,
-    baseY: 0.35,
-  },
-  {
-    id: 'retaining-wall-east',
-    minX: 18.5,
-    maxX: 24.0,
-    minZ: -19.0,
-    maxZ: -14.5,
-    height: 5.2,
-    baseY: 0.35,
-  },
+  makeOrientedWall('retaining-wall-north', 29.8, -28.9, 12.5, 2.4, 5.4),
+  makeOrientedWall('retaining-wall-link-1-2', 24.0, -11.2, 11.4, 2.2, 5.2),
+  makeOrientedWall('retaining-wall-link-2-3', 18.0, 6.3, 12.8, 2.2, 5.2),
+  makeOrientedWall('retaining-wall-link-3-4', 10.5, 24.3, 13.0, 2.2, 5.2),
+  makeOrientedWall('retaining-wall-south', 2.6, 42.1, 11.5, 2.4, 5.0),
 ];
 
+// Real picnic shelter at the northeast apex of the gravel teardrop turnaround loop
 export const PICNIC_SHELTER = {
-  x: -25,
-  z: 4.5,
-  width: 7.5,
-  depth: 5.5,
+  x: 19.0,
+  z: -45.0,
+  width: 7.6,
+  depth: 5.4,
   height: 3.3,
+  rotationY: -0.58,
 };
 
+// Real gravel teardrop turnaround & apron geometry (measured from Esri high-res satellite)
+export const GRAVEL_TURNAROUND_LOOP = [
+  [-12, 16],
+  [-8, 0],
+  [-4, -14],
+  [2, -26],
+  [8, -38],
+  [12, -46],
+  [14, -44],
+  [11, -34],
+  [5, -22],
+  [1, -10],
+  [-3, 4],
+  [-8, 18],
+];
+
+// Walkable bluff stairway / overlook trail climbing from north of Kiln #1 up to the 742 ft summit rim
+export const BLUFF_OVERLOOK_TRAIL = [
+  [16, -34],
+  [25, -36],
+  [36, -33],
+  [48, -28],
+  [60, -24],
+  [74, -22],
+  [88, -18],
+  [98, -10],
+  [112, -10],
+  [124, -12],
+  [136, -18],
+];
+
+// Three wayside interpretive panels along the real park apron and turnaround
 export const INTERPRETIVE_SIGNS = [
   {
     id: 'sign-hurstville-history',
-    x: -11.5,
-    z: -6.5,
-    rotationY: 0.18,
+    x: -5.5,
+    z: -4.5,
+    rotationY: -1.65,
     title: 'Alfred Hurst & The Company Town of Hurstville',
   },
   {
     id: 'sign-kiln-process',
-    x: 11.5,
-    z: -6.5,
-    rotationY: -0.18,
+    x: 4.0,
+    z: 6.5,
+    rotationY: -1.9,
     title: 'Inside the Continuous Draw Lime Kilns',
   },
   {
     id: 'sign-conservation-park',
-    x: -17.0,
-    z: 9.2,
-    rotationY: 0.42,
+    x: 9.5,
+    z: -39.5,
+    rotationY: -0.9,
     title: 'Jackson County Conservation & National Register Site',
   },
 ];
 
+// Real-world geographic OSM polylines exported for terrain coloring and road/river meshes
+export const GEO_POLYLINES = {
+  hurstvilleRoad: OSM_FEATURES.hurstvilleRoad,
+  us61Northbound: OSM_FEATURES.us61Northbound,
+  us61Southbound: OSM_FEATURES.us61Southbound,
+  northForkRiver: OSM_FEATURES.northForkRiver,
+  hurstvilleBranchEast: OSM_FEATURES.hurstvilleBranchEast,
+  hurstvilleBranchWest: OSM_FEATURES.hurstvilleBranchWest,
+  gravelLoop: GRAVEL_TURNAROUND_LOOP,
+  bluffTrail: BLUFF_OVERLOOK_TRAIL,
+};
+
 export const SKY_PRESETS = ['daylight', 'golden', 'overcast', 'night'];
 
+// Sun/moon directions calibrated to True North-Up (-Z = North, +X = East, -X = West):
+// Because the real Hurstville kilns face WNW, afternoon/sunset light from the W/SW illuminates
+// the kiln stone fronts directly while casting crisp shadows up against the wooded eastern bluff.
 export const SKY_PRESET_CONFIG = {
   daylight: {
     id: 'daylight',
     label: 'Daylight',
-    sunDir: [0.54, 0.72, 0.43],
-    sunColor: 0xfff4e0,
+    sunDir: [-0.54, 0.72, 0.43],
+    sunColor: 0xfff5e4,
     sunIntensity: 2.55,
     hemiSkyColor: 0x8bc0f2,
     hemiGroundColor: 0x5c6848,
-    hemiIntensity: 0.85,
+    hemiIntensity: 0.88,
     ambientColor: 0xdbe9f6,
-    ambientIntensity: 0.34,
-    fogColor: 0xc2d8e8,
-    fogDensity: 0.0042,
+    ambientIntensity: 0.36,
+    fogColor: 0xc5dceb,
+    fogDensity: 0.00145,
     skyTopColor: 0x2665ad,
     skyHorizonColor: 0xcce3f5,
-    skyBottomColor: 0x83997d,
+    skyBottomColor: 0x7f967a,
     starOpacity: 0.0,
     exposure: 1.06,
   },
   golden: {
     id: 'golden',
     label: 'Golden Hour',
-    sunDir: [-0.82, 0.23, 0.52],
+    sunDir: [-0.88, 0.22, 0.42],
     sunColor: 0xffa654,
-    sunIntensity: 2.8,
+    sunIntensity: 2.85,
     hemiSkyColor: 0xf4a26b,
     hemiGroundColor: 0x4b3b2c,
-    hemiIntensity: 0.72,
+    hemiIntensity: 0.74,
     ambientColor: 0xd99b72,
-    ambientIntensity: 0.28,
-    fogColor: 0xd89668,
-    fogDensity: 0.0056,
+    ambientIntensity: 0.30,
+    fogColor: 0xd8996c,
+    fogDensity: 0.00185,
     skyTopColor: 0x22335e,
     skyHorizonColor: 0xf29c5e,
     skyBottomColor: 0x5c3e2e,
     starOpacity: 0.14,
-    exposure: 1.04,
+    exposure: 1.05,
   },
   overcast: {
     id: 'overcast',
     label: 'Overcast',
-    sunDir: [0.22, 0.86, 0.46],
+    sunDir: [-0.24, 0.88, 0.41],
     sunColor: 0xdbe2ea,
-    sunIntensity: 1.15,
+    sunIntensity: 1.18,
     hemiSkyColor: 0xb6c2ce,
     hemiGroundColor: 0x5a6358,
-    hemiIntensity: 0.95,
+    hemiIntensity: 0.96,
     ambientColor: 0xc6cfd8,
-    ambientIntensity: 0.48,
+    ambientIntensity: 0.50,
     fogColor: 0xb4bec7,
-    fogDensity: 0.0082,
+    fogDensity: 0.0024,
     skyTopColor: 0x6b7885,
     skyHorizonColor: 0xbac3cc,
     skyBottomColor: 0x6d756d,
     starOpacity: 0.0,
-    exposure: 0.98,
+    exposure: 0.99,
   },
   night: {
     id: 'night',
     label: 'Night',
-    sunDir: [0.42, 0.58, 0.69],
+    sunDir: [-0.70, 0.56, 0.44],
     sunColor: 0x9ec4f5,
-    sunIntensity: 0.95,
+    sunIntensity: 0.98,
     hemiSkyColor: 0x2c4a7a,
     hemiGroundColor: 0x161d28,
-    hemiIntensity: 0.58,
+    hemiIntensity: 0.60,
     ambientColor: 0x324b72,
-    ambientIntensity: 0.36,
+    ambientIntensity: 0.38,
     fogColor: 0x0e182d,
-    fogDensity: 0.0085,
+    fogDensity: 0.0022,
     skyTopColor: 0x050a18,
     skyHorizonColor: 0x17294a,
     skyBottomColor: 0x0a0f1a,
@@ -250,150 +314,190 @@ export const INFO_POINTS = [
     subtitle: '1871–1930 Industrial Lime Works',
     category: 'History',
     year: '1871–1930',
-    x: -10.0,
-    z: -3.8,
-    yOffset: 1.5,
+    x: -2.0,
+    z: -4.0,
+    yOffset: 1.55,
     summary:
-      'English immigrant Alfred Hurst founded the Hurstville Lime Works in 1871 after recognizing the exceptional purity of the Silurian dolomitic limestone exposed along the North Fork Maquoketa River. At its peak, the operation produced roughly 1,000 barrels of high-grade building lime per day and sustained a thriving company town of nearly 300 residents.',
+      'English immigrant Alfred Hurst founded the Hurstville Lime Works in 1871 after recognizing the exceptional purity of the Silurian dolomitic limestone exposed along the North Fork Maquoketa River. At its peak, the plant produced roughly 1,000 barrels of high-grade building lime per day and sustained a thriving company town across Hurstville Road to the west and southwest.',
     facts: [
-      'Alfred Hurst immigrated from England in 1852 and established the Maquoketa-area lime works in 1871.',
-      'Peak output reached approximately 1,000 barrels of quicklime daily, shipped across the Midwest by rail.',
-      'Hurstville grew into a self-contained company town with worker cottages, a general store, hotel, church, school, and cooperage for lime barrels.',
-      'Rising Portland cement adoption and the Great Depression brought operations to a close in 1930.',
+      'Alfred Hurst immigrated from Hull, England in 1852 and erected his first draw kiln here in 1871.',
+      'In 1888 Hurst organized the Maquoketa & Hurstville Railroad to ship sealed lime barrels across the Midwest.',
+      'The company town featured worker cottages, a general store, post office, school, cooperage, and company farm.',
+      'Rising Portland cement adoption and the Great Depression closed the kilns permanently in 1930.',
     ],
   },
   {
-    id: 'four-draw-kilns',
+    id: 'draw-kilns',
     number: 2,
-    title: 'The Four Continuous Draw Kilns',
-    subtitle: '24-Foot Limestone Masonry & Iron Stacks',
+    title: 'Four Continuous Draw Kilns',
+    subtitle: '24 ft Limestone & Firebrick Shafts',
     category: 'Architecture',
-    year: '1871–1885',
-    x: -15.0,
-    z: -10.8,
-    yOffset: 1.5,
+    year: '1871–1880s',
+    x: 15.0,
+    z: -23.5,
+    yOffset: 1.55,
     summary:
-      'Unlike earlier intermittent batch kilns that had to cool before emptying, Hurstville’s four perpetual draw kilns burned around the clock. Each tapered masonry tower stands roughly 24 feet tall on a 16-foot-square base of undressed local limestone, lined internally with heat-resistant firebrick and topped by a riveted sheet-iron draft stack.',
+      'Unlike early batch pot kilns that had to cool after every firing, Hurstville’s four continuous draw kilns operated day and night for months at a time. Each battered stone tower rises roughly 24 feet high and 16 feet wide at the base, lined with refractory firebrick and topped by a tall riveted sheet-iron smokestack.',
     facts: [
-      'Each stone base measures approximately 16 ft (4.9 m) square and rises 24 ft (7.3 m) high against the limestone bluff.',
-      'The battered outer walls are laid in local undressed Niagara dolomitic limestone with wrought-iron tie rods to resist thermal expansion.',
-      'Tall riveted cylindrical iron stacks boosted updraft, drawing heat cleanly through the descending column of crushed stone.',
-      'Finished quicklime was periodically raked ("drawn") from the front arched portal while fresh limestone was charged from above.',
+      'Built directly into the WNW-facing Silurian dolomite bluff so tram carts could dump raw rock from above.',
+      'Undressed local limestone walls withstand intense heat, reinforced with wrought-iron tie rods and star plates.',
+      'Arched front draw openings (~5 ft high) let workers rake cooled quicklime into wooden barrels below.',
+      'The four kilns stand roughly 60–80 feet apart along a N 21° E bearing facing old Highway 61.',
     ],
   },
   {
     id: 'wooden-hopper',
     number: 3,
-    title: 'Kiln #2 Wooden Hopper Remnant',
-    subtitle: 'Rare Surviving Timber Charging Cribwork',
-    category: 'Artifact',
-    year: 'c. 1890',
-    x: -5.0,
-    z: -10.8,
-    yOffset: 1.5,
+    title: 'Wooden Charging Hopper Remnant',
+    subtitle: 'Kiln #2 Timber Cribwork & Top-Loading',
+    category: 'Engineering',
+    year: 'c. 1885',
+    x: 10.0,
+    z: -6.5,
+    yOffset: 1.55,
     summary:
-      'Perched atop Kiln #2 is one of the site’s rarest surviving industrial timber artifacts: the weathered wooden charging hopper. Originally, all four kilns carried heavy timber cribwork and hopper chutes at the bluff-top level so workers could dump quarried stone directly from tram cars into the top of each iron flue.',
+      'Kiln #2 still retains weathered remnants of its timber charging hopper atop the stone masonry surrounding the iron flue. During active production, a continuous elevated wooden tramway connected the bluff ridge directly to the tops of all four kilns.',
     facts: [
-      'Kiln #2 retains the weathered timber framing and slanted hopper boards that funneled raw limestone into the vertical shaft.',
-      'Timber hoppers acted as gravity-fed storage bins, keeping the kiln throat continuously filled between tramway deliveries.',
-      'Decades of Iowa weather claimed the wooden superstructures on the other three kilns, making Kiln #2 an extraordinary historic survivor.',
+      'Donkey- and horse-drawn narrow-gauge ore carts rolled broken dolostone straight over the charging deck.',
+      'The wooden cribwork funneled fist-sized limestone chunks evenly down into the glowing brick shaft.',
+      'Continuous top-loading kept a steady column of stone descending through preheating, burning, and cooling zones.',
+      'Timber trestle bents once spanned between the bluff retaining wall and each kiln crown.',
     ],
   },
   {
-    id: 'calcination-chemistry',
+    id: 'calcination-mortar',
     number: 4,
-    title: 'Calcination: Limestone to Mortar',
-    subtitle: 'Thermal Decomposition & Slaking Chemistry',
+    title: 'Limestone-to-Mortar Calcination',
+    subtitle: 'Chemistry of Quicklime & Masonry Mortar',
     category: 'Process',
     year: '900–1,000 °C',
-    x: 5.0,
-    z: -10.8,
-    yOffset: 1.5,
+    x: 3.0,
+    z: 11.5,
+    yOffset: 1.55,
     summary:
-      'Inside the white-hot shaft, crushed calcium carbonate limestone underwent calcination at roughly 1,650–1,830 °F (900–1,000 °C), driving off carbon dioxide gas to yield caustic quicklime (CaO). When masons later added water—"slaking" the lime—an exothermic reaction produced smooth hydrated lime putty prized for mortar and plaster.',
+      'Inside each firebrick shaft, intense wood heat decomposed Silurian dolomitic limestone (CaCO3·MgCO3) at roughly 900–1,000 °C, driving off carbon dioxide gas to leave caustic quicklime (CaO). Builders later slaked the quicklime with water and mixed it with sand to produce durable, bright-white mortar and plaster.',
     facts: [
-      'Calcination reaction: CaCO3 (limestone) + intense heat -> CaO (quicklime) + CO2 (carbon dioxide gas).',
-      'Slaking reaction: CaO + H2O -> Ca(OH)2 (hydrated lime), releasing substantial heat as the lumps crumbled into paste.',
-      'Mixed with sand, hydrated lime gradually reabsorbed atmospheric CO2 to harden back into durable stone-like masonry mortar.',
-      'Hurstville lime was celebrated for its bright white color and smooth workability in Midwestern brick and stone buildings.',
+      'Calcination reaction: CaCO3 + heat → CaO (quicklime) + CO2↑ at ~1,650–1,800 °F.',
+      'Slaking with water (CaO + H2O → Ca(OH)2) releases heat and forms smooth hydrated lime putty.',
+      'Mixed with river sand, Hurstville lime mortar hardened slowly by re-absorbing atmospheric CO2.',
+      'Hurstville lime was prized across Iowa and Illinois for brick storefronts, bridge piers, and farm foundations.',
     ],
   },
   {
     id: 'cordwood-firebrick',
     number: 5,
     title: 'Cordwood Fuel & Firebrick Fireboxes',
-    subtitle: 'Side-Fired Arches & Heat Insulation',
-    category: 'Engineering',
-    year: '24/7 Firing',
-    x: 15.0,
-    z: -10.8,
-    yOffset: 1.5,
+    subtitle: 'Side-Stoked Arches & Timber Supply',
+    category: 'Operations',
+    year: '1871–1925',
+    x: -5.0,
+    z: 29.5,
+    yOffset: 1.55,
     summary:
-      'Flanking the sides of each kiln are arched firebox portals framed in refractory orange-red firebrick. Stokers fed massive quantities of seasoned oak, hickory, and maple cordwood into these side furnaces so flame and hot gases swept through the limestone charge without contaminating the white quicklime with wood ash.',
+      'Rather than mixing fuel directly with the stone, Hurstville’s draw kilns burned seasoned hardwood in arched side fireboxes. Flame and hot gas entered the central shaft cleanly, producing bright, ash-free white lime while consuming thousands of cords of Jackson County oak each year.',
     facts: [
-      'Side-mounted fireboxes kept burning cordwood separate from the limestone column, producing cleaner, higher-value lime.',
-      'Refractory firebrick voussoirs and shaft linings insulated the outer dolomitic masonry from calcining or cracking under sustained heat.',
-      'Keeping four kilns firing day and night consumed thousands of cords of timber harvested annually from surrounding Jackson County hills.',
+      'Each kiln had side firing arches stoked around the clock by shifts of firemen using long iron pokers.',
+      'A. Hurst & Co. acquired over 3,000 acres of timberland and farmland to sustain its wood fuel supply.',
+      'Dense clay firebrick voussoirs protected the inner arches from thermal shock and spalling.',
+      'Toggle Operating Mode (O) to see the warm historical firebox glow and smokestack plumes.',
     ],
   },
   {
     id: 'bluff-tramway',
     number: 6,
-    title: 'Bluff Tramway & Stone Retaining Walls',
-    subtitle: 'Gravity-Assisted Hillside Loading',
-    category: 'Site Design',
-    year: '1870s–1920s',
-    x: 26.5,
-    z: -16.5,
-    yOffset: 1.5,
+    title: 'Hurstville Bluff & First Quarry Valley',
+    subtitle: '720+ ft Silurian Dolomite Headland',
+    category: 'Geology',
+    year: 'c. 1875–1900',
+    x: 84.0,
+    z: 12.0,
+    yOffset: 1.55,
     summary:
-      'Siting the kilns directly against the steep limestone bluff was a deliberate feat of 19th-century industrial engineering. Heavy stone retaining walls stabilized the hillside terrace, while narrow-gauge tramways carried quarried rock across wooden trestles straight to the kiln tops—letting gravity move heavy stone downward to the draw floor.',
+      'Climbing the bluff behind the kilns reveals a narrow hidden hollow separating the kiln ridge from Alfred Hurst’s first limestone quarry cliff (~725 ft ASL). Workers originally blasted Hopkinton and Scotch Grove Formation dolostone right here before blasting threatened the company water tower.',
     facts: [
-      'Massive undressed limestone retaining walls flank and link the kilns, bracing the steep bluff face against erosion.',
-      'Elevated wooden tramway bridges spanned from the upper bluff terrace directly to the charging hoppers atop each kiln.',
-      'Gravity flow minimized hoisting labor: raw stone entered at bluff level (~24 ft up) and finished quicklime exited at wagon and rail level below.',
+      'Real USGS LiDAR topography shows the distinct ~670 ft hollow behind the kilns rising abruptly to 725+ ft.',
+      'Undressed stone retaining walls braced the hillside so horse-drawn carts could run level along the kiln tops.',
+      'When quarrying moved east across the river around 1900, an elevated narrow-gauge ramp crossed this headland.',
+      'From this ridge you can look west over U.S. Highway 61 and northeast toward the North Fork Maquoketa River.',
     ],
   },
   {
     id: 'national-register',
     number: 7,
-    title: 'National Register Landmark & Conservation Park',
-    subtitle: 'Listed 1979 · Jackson County Conservation',
+    title: 'National Register of Historic Places',
+    subtitle: 'Preserved by Jackson County Conservation',
     category: 'Preservation',
-    year: '1979',
-    x: -18.5,
-    z: 5.5,
-    yOffset: 1.5,
+    year: 'Listed 1979',
+    x: 12.0,
+    z: -44.0,
+    yOffset: 1.55,
     summary:
-      'Listed on the National Register of Historic Places in 1979, the Hurstville Lime Kilns represent one of the finest preserved batteries of 19th-century perpetual draw kilns in the Upper Midwest. Managed today as a peaceful roadside park by Jackson County Conservation, the grounds invite visitors to explore Iowa’s industrial heritage.',
+      'Added to the National Register of Historic Places on December 3, 1979 (NRHP #79000900) as the Hurstville Historic District, the kilns are among the best-preserved 19th-century continuous lime kilns in the Upper Midwest. Restored in the 1980s–90s, this roadside park sits beside Hurstville Road and the teardrop turnaround.',
     facts: [
-      'Added to the National Register of Historic Places on November 20, 1979 (Reference #79000904).',
-      'Preserved and interpreted by the Jackson County Conservation Board alongside the neighboring Hurstville Interpretive Center.',
-      'Situated along historic US Highway 61 (Hurstville Road) just north of Maquoketa, Iowa.',
+      'Listed on the National Register of Historic Places in 1979 spanning 39 acres of industrial and quarry lands.',
+      'Stabilized by the Jackson County Historical Society and managed today by Jackson County Conservation.',
+      'Part of Iowa’s Silos & Smokestacks National Heritage Area, paired with the nearby Hurstville Interpretive Center.',
+      'Visitors can picnic at this shelter and walk the hillside trail up around the bluff.',
     ],
   },
   {
-    id: 'maquoketa-river-quarry',
+    id: 'river-quarry',
     number: 8,
     title: 'North Fork Maquoketa River & Quarry Bluff',
-    subtitle: 'Silurian Dolomite Geology Across the Valley',
-    category: 'Geology',
-    year: '~430 Million Years Ago',
-    x: 6.0,
-    z: 14.5,
-    yOffset: 1.5,
+    subtitle: '1900 Narrow-Gauge Bridge & 785 ft Cliff',
+    category: 'Landscape',
+    year: '430 Million Years',
+    x: 136.0,
+    z: -18.0,
+    yOffset: 1.55,
     summary:
-      'Just south across the highway flows the North Fork Maquoketa River, bordered by dramatic terraced limestone bluffs. These towering pale outcrops belong to the Silurian-age Hopkinton and Gower dolomites—ancient marine reef sediments deposited over 430 million years ago when a warm tropical sea covered Iowa.',
+      'Looking northeast from this upper bluff rim across the Hurstville Branch hollow, the North Fork Maquoketa River (~645 ft ASL) carves a dramatic S-bend below a towering 785-foot Silurian dolomite quarry bluff. Around 1900, Hurst built a steel-and-timber narrow-gauge bridge across the river to haul rock from that eastern cliff.',
     facts: [
-      'The North Fork Maquoketa River carved deep valleys through the Silurian escarpment, exposing thick limestone faces easy to quarry.',
-      'High-magnesium dolomitic limestone from these bluffs produced strong, slow-setting mortar favored by 19th-century builders.',
-      'Stepped quarry benches across the river still echo the decades of hand-drilling, blasting, and hauling that fed Hurstville’s kilns.',
+      'The eastern quarry bluff rises nearly 140 feet above the North Fork Maquoketa River channel.',
+      'Silurian-age dolostone deposited in a tropical inland sea ~430 million years ago forms the pure bedrock.',
+      'Concrete piers from the ~1900 narrow-gauge railway bridge remained standing in the river after its 1970s collapse.',
+      'Hurstville Branch drains the marshy hollow immediately north of the kilns into the North Fork.',
     ],
   },
 ];
 
-function clamp(v, min, max) {
-  return v < min ? min : v > max ? max : v;
+// ---------------------------------------------------------------------------
+// Real USGS 3DEP 1m LiDAR DEM decoding & bilinear sampling
+// ---------------------------------------------------------------------------
+
+function decodeBase64ToInt16(b64) {
+  let bytes;
+  if (typeof Buffer !== 'undefined' && typeof Buffer.from === 'function') {
+    const buf = Buffer.from(b64, 'base64');
+    bytes = new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+  } else {
+    const bin = atob(b64);
+    bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i += 1) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+  }
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const count = bytes.byteLength >> 1;
+  const out = new Int16Array(count);
+  for (let i = 0; i < count; i += 1) {
+    out[i] = view.getInt16(i * 2, true);
+  }
+  return out;
+}
+
+const INNER_GRID = {
+  ...INNER_DEM_SPEC,
+  data: decodeBase64ToInt16(INNER_DEM_SPEC.b64),
+};
+
+const OUTER_GRID = {
+  ...OUTER_DEM_SPEC,
+  data: decodeBase64ToInt16(OUTER_DEM_SPEC.b64),
+};
+
+function clamp(v, lo, hi) {
+  return v < lo ? lo : v > hi ? hi : v;
 }
 
 function smoothstep(edge0, edge1, x) {
@@ -401,112 +505,146 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
+function sampleDemGrid(grid, x, z) {
+  const u = clamp(((x - grid.minX) / (grid.maxX - grid.minX)) * (grid.nx - 1), 0, grid.nx - 1);
+  const v = clamp(((z - grid.minZ) / (grid.maxZ - grid.minZ)) * (grid.nz - 1), 0, grid.nz - 1);
+  const c0 = Math.floor(u);
+  const r0 = Math.floor(v);
+  const c1 = Math.min(grid.nx - 1, c0 + 1);
+  const r1 = Math.min(grid.nz - 1, r0 + 1);
+  const tx = u - c0;
+  const tz = v - r0;
+
+  const idx00 = r0 * grid.nx + c0;
+  const idx10 = r0 * grid.nx + c1;
+  const idx01 = r1 * grid.nx + c0;
+  const idx11 = r1 * grid.nx + c1;
+
+  const h00 = grid.data[idx00] / grid.scale;
+  const h10 = grid.data[idx10] / grid.scale;
+  const h01 = grid.data[idx01] / grid.scale;
+  const h11 = grid.data[idx11] / grid.scale;
+
+  const hx0 = h00 * (1 - tx) + h10 * tx;
+  const hx1 = h01 * (1 - tx) + h11 * tx;
+  return hx0 * (1 - tz) + hx1 * tz;
+}
+
 /**
- * Smooth, continuous, deterministic terrain height function for the entire Hurstville site.
- * Units are meters relative to highway grade (~685 ft ASL).
+ * Minimum Euclidean distance from (x, z) to a polyline [[x0,z0], [x1,z1], ...].
+ */
+export function distanceToPolyline(x, z, pts) {
+  let minSq = Infinity;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const ax = pts[i][0];
+    const az = pts[i][1];
+    const bx = pts[i + 1][0];
+    const bz = pts[i + 1][1];
+    const abx = bx - ax;
+    const abz = bz - az;
+    const lenSq = abx * abx + abz * abz;
+    let t = 0;
+    if (lenSq > 1e-8) {
+      t = clamp(((x - ax) * abx + (z - az) * abz) / lenSq, 0, 1);
+    }
+    const px = ax + abx * t;
+    const pz = az + abz * t;
+    const dx = x - px;
+    const dz = z - pz;
+    const dSq = dx * dx + dz * dz;
+    if (dSq < minSq) minSq = dSq;
+  }
+  return Math.sqrt(minSq);
+}
+
+// Raw USGS 3DEP LiDAR elevation (relative to BASE_ELEVATION_M), seamlessly blending
+// the 2.5 m inner park/bluff grid into the 9 m wide-valley grid.
+function sampleRawUsgsHeight(x, z) {
+  const outerH = sampleDemGrid(OUTER_GRID, x, z);
+  const margin = 24;
+  if (
+    x <= INNER_GRID.minX ||
+    x >= INNER_GRID.maxX ||
+    z <= INNER_GRID.minZ ||
+    z >= INNER_GRID.maxZ
+  ) {
+    return outerH;
+  }
+  const innerH = sampleDemGrid(INNER_GRID, x, z);
+  const dx = Math.min(x - INNER_GRID.minX, INNER_GRID.maxX - x);
+  const dz = Math.min(z - INNER_GRID.minZ, INNER_GRID.maxZ - z);
+  const edgeDist = Math.min(dx, dz);
+  const blend = smoothstep(0, margin, edgeDist);
+  return outerH * (1 - blend) + innerH * blend;
+}
+
+// Precompute kiln foundation heights from raw USGS 3DEP DEM so each stone base sits level
+const KILN_BASE_Y = new Map(
+  KILNS.map((k) => [k.id, sampleRawUsgsHeight(k.x, k.z)])
+);
+
+/**
+ * Deterministic real-world terrain elevation (meters relative to BASE_ELEVATION_M = 200.80 m ASL).
+ * Driven directly by baked USGS 3DEP 1m Bare-Earth LiDAR DEM, with clean hydro-carving for the
+ * North Fork Maquoketa River & Hurstville Branch and local foundation pads beneath the 4 kilns.
  */
 export function getTerrainHeight(x, z) {
-  // 1. Gentle grassy park undulation (0.04 to 0.48 m)
-  const parkUndulation =
-    0.265 +
-    0.13 * Math.sin(x * 0.075 + 0.45) * Math.cos(z * 0.085 - 0.2) +
-    0.08 * Math.sin((x - z) * 0.052) +
-    0.04 * Math.cos(x * 0.14 + z * 0.11);
+  let h = sampleRawUsgsHeight(x, z);
 
-  // 2. Flat-ish kiln apron (z in [-17.5, -9], x in [-22, 22]) near y = 0.35 m
-  const apronX = smoothstep(-25.0, -21.0, x) * (1 - smoothstep(21.0, 25.0, x));
-  const apronZ = smoothstep(-19.5, -17.6, z) * (1 - smoothstep(-10.2, -7.2, z));
-  const apronMask = apronX * apronZ;
+  // Hydro-carve the real OSM North Fork Maquoketa River channel cleanly below RIVER_WATER_Y (-4.2 m)
+  // so outer-grid coarse averaging near steep riverbanks never causes dry humps in the river.
+  if (x > 165) {
+    const riverDist = distanceToPolyline(x, z, OSM_FEATURES.northForkRiver);
+    if (riverDist < 34) {
+      const channelW = 1 - smoothstep(12, 34, riverDist);
+      const bedTarget = RIVER_WATER_Y - 1.55; // ~195.05 m / 640 ft ASL riverbed
+      // Pull elevation smoothly toward riverbed while preserving deeper natural LiDAR bathymetry
+      const carved = h * (1 - channelW) + Math.min(h, bedTarget) * channelW;
+      h = carved;
+    }
+  }
 
-  let h = parkUndulation * (1 - apronMask) + 0.35 * apronMask;
+  // Gently define the shallow wooded Hurstville Branch creek channel north of the bluff
+  if (z < -70 && z > -265 && x > -90 && x < 245) {
+    const dEast = distanceToPolyline(x, z, OSM_FEATURES.hurstvilleBranchEast);
+    const dWest = distanceToPolyline(x, z, OSM_FEATURES.hurstvilleBranchWest);
+    const branchDist = Math.min(dEast, dWest);
+    if (branchDist < 9) {
+      const creekW = 1 - smoothstep(2.4, 9, branchDist);
+      const creekTarget = BRANCH_WATER_Y - 0.55;
+      h = h * (1 - creekW * 0.72) + Math.min(h, creekTarget) * (creekW * 0.72);
+    }
+  }
 
-  // 3. Steep limestone bluff behind kilns (z < -17.5), rising smoothly to 9–12 m.
-  //    Outside the kiln notch on the west side (x < -23), the hillside wraps slightly forward.
-  const westWrap = (1 - smoothstep(-29.0, -22.0, x)) * 2.4;
-  const eastTrailMask =
-    smoothstep(21.0, 24.5, x) * (1 - smoothstep(33.5, 38.0, x));
+  // Gentle level pad directly under each kiln footprint so stone masonry doesn't float on micro-slopes
+  if (x > -10 && x < 34 && z > -34 && z < 44) {
+    for (let i = 0; i < KILNS.length; i += 1) {
+      const k = KILNS[i];
+      const d = Math.hypot(x - k.x, z - k.z);
+      if (d < 5.6) {
+        const padW = 1 - smoothstep(2.6, 5.6, d);
+        const target = KILN_BASE_Y.get(k.id);
+        h = h * (1 - padW) + target * padW;
+      }
+    }
+  }
 
-  const bluffEdgeZ = -17.8 + westWrap;
-  const steepBluffT = smoothstep(bluffEdgeZ, bluffEdgeZ - 16.5, z);
-  const bluffCrestHeight =
-    10.4 +
-    1.15 * Math.sin(x * 0.068 + 0.7) +
-    0.65 * Math.cos(x * 0.145 - 0.3);
-
-  // Gentler walkable east bluff overlook trail around x in [24, 34]
-  const trailRampT = smoothstep(-10.5, -31.5, z);
-  const trailHeight = 7.4 * trailRampT + 0.35 * (1 - trailRampT);
-
-  const steepBluffElevation = h + steepBluffT * (bluffCrestHeight - h);
-  const trailElevation = h * (1 - trailRampT) + trailHeight * trailRampT;
-
-  // Blend trail smoothly into the steep bluff where z < -10.5
-  const inBluffRegion = smoothstep(-10.5, -18.5, z);
-  const blendedBluff =
-    steepBluffElevation * (1 - eastTrailMask) +
-    trailElevation * eastTrailMask;
-
-  h = h * (1 - inBluffRegion) + blendedBluff * inBluffRegion;
-
-  // Re-ensure kiln apron stays strictly flat around 0.35 right under all 4 kiln pads
-  const kilnPadLock =
-    smoothstep(-21.5, -19.0, x) *
-    (1 - smoothstep(19.0, 21.5, x)) *
-    smoothstep(-18.1, -17.2, z) *
-    (1 - smoothstep(-12.5, -10.5, z));
-  h = h * (1 - kilnPadLock) + 0.35 * kilnPadLock;
-
-  // 4. Two-lane rural highway (z in [17.5, 24.5]) graded flat near y = 0.0
-  const roadMask =
-    smoothstep(15.2, 17.5, z) * (1 - smoothstep(24.5, 26.8, z));
-  h = h * (1 - roadMask);
-
-  // 5. Riverbank & North Fork Maquoketa River bed (z in [25.5, 56], dipping to -3.55 below -2.2 water)
-  const riverCenterZ = 43.0 + 1.3 * Math.sin(x * 0.042);
-  const nearBankT = smoothstep(25.2, 34.8, z);
-  const farBankT = 1 - smoothstep(50.5, 58.2, z);
-  const riverCarveMask = nearBankT * farBankT;
-
-  const distFromChannel = Math.abs(z - riverCenterZ);
-  const channelProfile = 1 - smoothstep(4.0, 12.2, distFromChannel);
-  const riverBedY = -2.35 - 1.2 * channelProfile;
-
-  // Smooth bank slope between highway edge (25.2) and water edge (~32)
-  const bankDropT = smoothstep(25.0, 33.0, z) * (1 - smoothstep(51.5, 58.5, z));
-  const riverFloorTarget =
-    riverBedY * riverCarveMask + (-2.15) * (1 - riverCarveMask);
-  h = h * (1 - bankDropT) + riverFloorTarget * bankDropT;
-
-  // 6. Quarry bluff across the river (z > 57), rising steeply to terraced limestone ledges (12–18 m)
-  const quarryStartZ = 56.5 + 1.2 * Math.sin(x * 0.048);
-  const quarryU = clamp((z - quarryStartZ) / 28.0, 0, 1);
-  if (quarryU > 0) {
-    // 3 smooth stepped limestone quarry benches
-    const benchCount = 3;
-    const scaled = quarryU * benchCount;
-    const benchIndex = Math.min(Math.floor(scaled), benchCount - 1);
-    const benchFrac = scaled - benchIndex;
-    const steppedU =
-      (benchIndex + smoothstep(0.08, 0.58, benchFrac)) / benchCount;
-
-    const quarryPeak =
-      15.4 +
-      1.85 * Math.sin(x * 0.055 + 1.1) +
-      0.85 * Math.cos(x * 0.13 - 0.5);
-
-    const quarryRiseMask = smoothstep(quarryStartZ, quarryStartZ + 3.5, z);
-    const quarryTarget = -0.2 + steppedU * quarryPeak;
-    h = h * (1 - quarryRiseMask) + quarryTarget * quarryRiseMask;
+  // Gentle level pad under the real picnic shelter
+  const shelterD = Math.hypot(x - PICNIC_SHELTER.x, z - PICNIC_SHELTER.z);
+  if (shelterD < 6.5) {
+    const padW = 1 - smoothstep(3.6, 6.5, shelterD);
+    const shelterBase = sampleRawUsgsHeight(PICNIC_SHELTER.x, PICNIC_SHELTER.z);
+    h = h * (1 - padW) + shelterBase * padW;
   }
 
   return h;
 }
 
 /**
- * Returns the unit surface normal { x, y, z } of the terrain at (x, z).
+ * Finite-difference surface unit normal { x, y, z } at world (x, z).
  */
 export function getTerrainNormal(x, z) {
-  const eps = 0.25;
+  const eps = 0.65;
   const hL = getTerrainHeight(x - eps, z);
   const hR = getTerrainHeight(x + eps, z);
   const hD = getTerrainHeight(x, z - eps);
@@ -519,162 +657,254 @@ export function getTerrainNormal(x, z) {
   const ny = 1.0;
   const nz = -dhdz;
   const len = Math.hypot(nx, ny, nz) || 1;
-
-  return {
-    x: nx / len,
-    y: ny / len,
-    z: nz / len,
-  };
+  return { x: nx / len, y: ny / len, z: nz / len };
 }
 
 /**
- * Converts local vertical height (meters) to elevation in feet ASL.
+ * Converts local vertical Y (meters relative to BASE_ELEVATION_M) into real USGS feet ASL.
  */
 export function getElevationFeet(y) {
   return Math.round(BASE_ELEVATION_FT + y * M_TO_FT);
 }
 
 /**
- * Returns a descriptive location label for the HUD based on player (x, z).
+ * Converts local metric (x, z) into real WGS84 latitude/longitude.
  */
-export function getZoneName(x, z) {
-  if (z > 56) {
-    return 'Silurian Limestone Quarry Bluff';
-  }
-  if (z >= 32 && z <= 56) {
-    return 'North Fork Maquoketa River';
-  }
-  if (z > 24.5 && z < 32) {
-    return 'Maquoketa Riverbank Overlook';
-  }
-  if (z >= 17.5 && z <= 24.5) {
-    return 'Historic Highway 61 (Hurstville Rd)';
-  }
-  if (x >= 21.5 && z <= -12.0) {
-    return 'East Bluff Overlook Trail';
-  }
-  if (z < -18.5) {
-    return 'Limestone Bluff Terrace';
-  }
-  if (Math.abs(x) <= 20.5 && z >= -18.5 && z <= -9.5) {
-    if (Math.abs(x - -5) < 4.5) {
-      return 'Kiln #2 — Wooden Hopper Apron';
-    }
-    return 'Hurstville Lime Kilns Apron';
+export function getLatLon(x, z) {
+  const lat = ORIGIN_LAT - z / DEM_META.metersPerLat;
+  const lon = ORIGIN_LON + x / DEM_META.metersPerLon;
+  return {
+    lat,
+    lon,
+    formatted: `${lat.toFixed(4)}°N, ${Math.abs(lon).toFixed(4)}°W`,
+  };
+}
+
+/**
+ * Returns compass cardinal label and 0–359° azimuth from Three.js camera yaw
+ * (where yaw = 0 faces -Z = True North, yaw = -PI/2 faces +X = True East).
+ */
+export function getCompassInfo(yawRad) {
+  const deg = (((-yawRad * 180) / Math.PI) % 360 + 360) % 360;
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+  const cardinal = dirs[Math.round(deg / 45) % 8];
+  return { degrees: Math.round(deg) % 360, cardinal };
+}
+
+/**
+ * Classifies surface material at (x, z) using real OSM features and LiDAR slope/elevation.
+ */
+export function getSurfaceType(x, z) {
+  if (x > 165 && distanceToPolyline(x, z, OSM_FEATURES.northForkRiver) < 20) {
+    return 'river';
   }
   if (
-    Math.abs(x - PICNIC_SHELTER.x) <= PICNIC_SHELTER.width * 0.85 &&
-    Math.abs(z - PICNIC_SHELTER.z) <= PICNIC_SHELTER.depth * 0.9
+    z < -70 &&
+    z > -265 &&
+    x > -90 &&
+    x < 245 &&
+    Math.min(
+      distanceToPolyline(x, z, OSM_FEATURES.hurstvilleBranchEast),
+      distanceToPolyline(x, z, OSM_FEATURES.hurstvilleBranchWest)
+    ) < 4.2
   ) {
-    return 'Picnic Shelter Grove';
+    return 'stream';
+  }
+  if (
+    distanceToPolyline(x, z, OSM_FEATURES.us61Northbound) < 5.5 ||
+    distanceToPolyline(x, z, OSM_FEATURES.us61Southbound) < 5.5
+  ) {
+    return 'highway';
+  }
+  if (distanceToPolyline(x, z, OSM_FEATURES.hurstvilleRoad) < 4.2) {
+    return 'road';
+  }
+  // Gravel parking apron & teardrop turnaround loop (excluding grassy center island)
+  const islandDist = Math.hypot(x - 10, z - -30);
+  const onWideApron = x >= -16 && x <= 4 && z >= -14 && z <= 22;
+  const onLoop = distanceToPolyline(x, z, GRAVEL_TURNAROUND_LOOP) < 4.6 && islandDist > 3.6;
+  const onKilnWalk = KILNS.some((k) => Math.hypot(x - (k.x - 4.5), z - (k.z - 1.6)) < 4.5);
+  if (onWideApron || onLoop || onKilnWalk) {
+    return 'gravel';
+  }
+  if (distanceToPolyline(x, z, BLUFF_OVERLOOK_TRAIL) < 2.2) {
+    return 'trail';
+  }
+  const normal = getTerrainNormal(x, z);
+  const h = getTerrainHeight(x, z);
+  if (normal.y < 0.80 && h > 4.0) {
+    return 'cliff';
+  }
+  return 'grass';
+}
+
+/**
+ * Returns human-readable geographic location label for the glass HUD.
+ */
+export function getZoneName(x, z) {
+  if (x > 330) {
+    return x > 465
+      ? 'Silurian Limestone Quarry Bluff'
+      : 'North Fork Maquoketa Riverbank';
+  }
+  if (z < -78 && x > -40 && x < 240) {
+    return 'Hurstville Branch Hollow';
+  }
+  if (
+    distanceToPolyline(x, z, OSM_FEATURES.us61Northbound) < 16 ||
+    distanceToPolyline(x, z, OSM_FEATURES.us61Southbound) < 16
+  ) {
+    return 'U.S. Highway 61 Corridor';
+  }
+  if (Math.hypot(x - PICNIC_SHELTER.x, z - PICNIC_SHELTER.z) < 9.5) {
+    return 'Roadside Picnic Shelter';
+  }
+  if (x > 42 && z > -55 && z < 65) {
+    const h = getTerrainHeight(x, z);
+    if (h > 11.0) return 'Hurstville Bluff Summit Overlook';
+    if (x > 46 && x < 74) return 'First Quarry Hollow';
+    return 'Bluff Overlook Trail';
+  }
+  if (KILNS.some((k) => Math.hypot(x - k.x, z - k.z) < 11.5)) {
+    return 'Kiln Apron — Draw Kilns #1–#4';
+  }
+  if (distanceToPolyline(x, z, OSM_FEATURES.hurstvilleRoad) < 7.5) {
+    return 'Hurstville Road (Old Hwy 61)';
   }
   return 'Hurstville Conservation Park';
 }
 
 /**
- * Returns the ground elevation beneath a given kiln object.
+ * Returns the exact terrain elevation at the base of a kiln.
  */
 export function getKilnBaseY(kiln) {
-  return getTerrainHeight(kiln.x, kiln.z);
+  return KILN_BASE_Y.has(kiln.id) ? KILN_BASE_Y.get(kiln.id) : getTerrainHeight(kiln.x, kiln.z);
+}
+
+// ---------------------------------------------------------------------------
+// Colliders (supports both axis-aligned AABB and oriented OBB for angled kilns/walls)
+// ---------------------------------------------------------------------------
+
+function makeOBBCollider({ id, kind, x, z, halfW, halfD, rotationY = 0, minY, maxY }) {
+  const cos = Math.abs(Math.cos(rotationY));
+  const sin = Math.abs(Math.sin(rotationY));
+  const ex = halfW * cos + halfD * sin;
+  const ez = halfW * sin + halfD * cos;
+  return {
+    id,
+    kind,
+    x,
+    z,
+    halfW,
+    halfD,
+    rotationY,
+    minX: x - ex,
+    maxX: x + ex,
+    minZ: z - ez,
+    maxZ: z + ez,
+    minY,
+    maxY,
+  };
 }
 
 let cachedColliders = null;
 
-/**
- * Returns all static solid AABB colliders in the world:
- * 4 kilns, 5 retaining walls, 6 picnic shelter timber posts, and 3 interpretive signs.
- */
-export function getAllColliders() {
-  if (cachedColliders) {
-    return cachedColliders.map((c) => ({ ...c }));
-  }
-
+function buildColliders() {
   const colliders = [];
 
-  // 1. Four historic draw kilns
+  // 1. All 4 angled draw kilns (exact rotated stone base footprint)
   for (const kiln of KILNS) {
     const baseY = getKilnBaseY(kiln);
-    const halfW = kiln.baseWidth * 0.5;
-    const halfD = kiln.baseDepth * 0.5;
-    colliders.push({
-      id: kiln.id,
-      kind: 'kiln',
-      minX: kiln.x - halfW,
-      maxX: kiln.x + halfW,
-      minZ: kiln.z - halfD,
-      maxZ: kiln.z + halfD,
-      minY: baseY - 0.5,
-      maxY: baseY + kiln.stoneHeight + kiln.stackHeight,
-    });
+    colliders.push(
+      makeOBBCollider({
+        id: kiln.id,
+        kind: 'kiln',
+        x: kiln.x,
+        z: kiln.z,
+        halfW: kiln.baseWidth * 0.5,
+        halfD: kiln.baseDepth * 0.5,
+        rotationY: kiln.rotationY,
+        minY: baseY - 2.0,
+        maxY: baseY + kiln.stoneHeight + kiln.stackHeight,
+      })
+    );
   }
 
-  // 2. Stone retaining walls flanking & linking the kilns
+  // 2. Oriented limestone retaining walls along the bluff toe
   for (const wall of RETAINING_WALLS) {
-    colliders.push({
-      id: wall.id,
-      kind: 'retaining-wall',
-      minX: wall.minX,
-      maxX: wall.maxX,
-      minZ: wall.minZ,
-      maxZ: wall.maxZ,
-      minY: wall.baseY - 0.5,
-      maxY: wall.baseY + wall.height,
-    });
+    const baseY = getTerrainHeight(wall.x, wall.z);
+    colliders.push(
+      makeOBBCollider({
+        id: wall.id,
+        kind: 'wall',
+        x: wall.x,
+        z: wall.z,
+        halfW: wall.length * 0.5,
+        halfD: wall.thickness * 0.5,
+        rotationY: wall.rotationY,
+        minY: baseY - 2.0,
+        maxY: baseY + wall.height,
+      })
+    );
   }
 
-  // 3. Picnic shelter corner & mid-side timber posts
+  // 3. Picnic shelter 6 corner/mid timber posts (rotated with shelter)
   const shelterBaseY = getTerrainHeight(PICNIC_SHELTER.x, PICNIC_SHELTER.z);
-  const postHalf = 0.16;
-  const postOffsetsX = [
-    -PICNIC_SHELTER.width * 0.5 + 0.35,
-    0,
-    PICNIC_SHELTER.width * 0.5 - 0.35,
+  const hw = PICNIC_SHELTER.width * 0.5 - 0.35;
+  const hd = PICNIC_SHELTER.depth * 0.5 - 0.35;
+  const cosS = Math.cos(PICNIC_SHELTER.rotationY);
+  const sinS = Math.sin(PICNIC_SHELTER.rotationY);
+  const localPosts = [
+    [-hw, -hd],
+    [0, -hd],
+    [hw, -hd],
+    [-hw, hd],
+    [0, hd],
+    [hw, hd],
   ];
-  const postOffsetsZ = [
-    -PICNIC_SHELTER.depth * 0.5 + 0.35,
-    PICNIC_SHELTER.depth * 0.5 - 0.35,
-  ];
+  localPosts.forEach(([lx, lz], idx) => {
+    const px = PICNIC_SHELTER.x + lx * cosS + lz * sinS;
+    const pz = PICNIC_SHELTER.z - lx * sinS + lz * cosS;
+    const r = 0.24;
+    colliders.push({
+      id: `shelter-post-${idx + 1}`,
+      kind: 'shelter',
+      minX: px - r,
+      maxX: px + r,
+      minZ: pz - r,
+      maxZ: pz + r,
+      minY: shelterBaseY - 0.5,
+      maxY: shelterBaseY + PICNIC_SHELTER.height,
+    });
+  });
 
-  let postIdx = 0;
-  for (const ox of postOffsetsX) {
-    for (const oz of postOffsetsZ) {
-      postIdx += 1;
-      const px = PICNIC_SHELTER.x + ox;
-      const pz = PICNIC_SHELTER.z + oz;
-      colliders.push({
-        id: `picnic-shelter-post-${postIdx}`,
-        kind: 'shelter-post',
-        minX: px - postHalf,
-        maxX: px + postHalf,
-        minZ: pz - postHalf,
-        maxZ: pz + postHalf,
-        minY: shelterBaseY - 0.4,
-        maxY: shelterBaseY + PICNIC_SHELTER.height,
-      });
-    }
-  }
-
-  // 4. Interpretive signposts
+  // 4. Interpretive sign pedestals
   for (const sign of INTERPRETIVE_SIGNS) {
-    const signBaseY = getTerrainHeight(sign.x, sign.z);
+    const baseY = getTerrainHeight(sign.x, sign.z);
     colliders.push({
       id: sign.id,
       kind: 'sign',
-      minX: sign.x - 0.55,
-      maxX: sign.x + 0.55,
-      minZ: sign.z - 0.4,
-      maxZ: sign.z + 0.4,
-      minY: signBaseY - 0.2,
-      maxY: signBaseY + 1.55,
+      minX: sign.x - 0.6,
+      maxX: sign.x + 0.6,
+      minZ: sign.z - 0.38,
+      maxZ: sign.z + 0.38,
+      minY: baseY - 0.5,
+      maxY: baseY + 1.85,
     });
   }
 
-  cachedColliders = colliders;
+  return colliders;
+}
+
+export function getAllColliders() {
+  if (!cachedColliders) {
+    cachedColliders = buildColliders();
+  }
   return cachedColliders.map((c) => ({ ...c }));
 }
 
 /**
- * Resolves a 2D circle at (x, z) with given radius against an axis-aligned bounding box.
+ * Resolves a 2D circle at (x, z) with given radius against an axis-aligned box { minX, maxX, minZ, maxZ }.
  */
 export function resolveCircleAABB(x, z, radius, box) {
   const closestX = clamp(x, box.minX, box.maxX);
@@ -687,69 +917,109 @@ export function resolveCircleAABB(x, z, radius, box) {
     return { x, z, collided: false };
   }
 
-  // Center is inside the box: push out along shortest axis
-  if (distSq < 1e-10) {
-    const penLeft = Math.abs(x - box.minX);
-    const penRight = Math.abs(box.maxX - x);
-    const penBack = Math.abs(z - box.minZ);
-    const penFront = Math.abs(box.maxZ - z);
-    const minPen = Math.min(penLeft, penRight, penBack, penFront);
-
-    if (minPen === penLeft) {
-      return { x: box.minX - radius, z, collided: true };
-    }
-    if (minPen === penRight) {
-      return { x: box.maxX + radius, z, collided: true };
-    }
-    if (minPen === penBack) {
-      return { x, z: box.minZ - radius, collided: true };
-    }
-    return { x, z: box.maxZ + radius, collided: true };
+  if (distSq > 1e-10) {
+    const dist = Math.sqrt(distSq);
+    const push = radius - dist;
+    return {
+      x: x + (dx / dist) * push,
+      z: z + (dz / dist) * push,
+      collided: true,
+    };
   }
 
-  const dist = Math.sqrt(distSq);
-  const push = radius - dist;
-  return {
-    x: x + (dx / dist) * push,
-    z: z + (dz / dist) * push,
-    collided: true,
-  };
+  // Circle center is inside the AABB: push out along shallowest penetration axis
+  const penLeft = x - box.minX;
+  const penRight = box.maxX - x;
+  const penTop = z - box.minZ;
+  const penBottom = box.maxZ - z;
+  const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+
+  if (minPen === penLeft) return { x: box.minX - radius, z, collided: true };
+  if (minPen === penRight) return { x: box.maxX + radius, z, collided: true };
+  if (minPen === penTop) return { x, z: box.minZ - radius, collided: true };
+  return { x, z: box.maxZ + radius, collided: true };
 }
 
 /**
- * Resolves horizontal player collision against world walkable bounds, river boundary,
- * and all vertically overlapping AABB colliders.
+ * Resolves a 2D circle against an oriented rectangle (OBB) rotated by rotationY.
  */
-export function resolvePlayerCollision(
-  x,
-  z,
-  y,
-  radius = 0.48,
-  colliders = getAllColliders()
-) {
+export function resolveCircleOBB(x, z, radius, obb) {
+  const dx = x - obb.x;
+  const dz = z - obb.z;
+  const cos = Math.cos(obb.rotationY);
+  const sin = Math.sin(obb.rotationY);
+  // Inverse Three.js Y-rotation into local OBB coordinates
+  const localX = dx * cos - dz * sin;
+  const localZ = dx * sin + dz * cos;
+
+  const res = resolveCircleAABB(localX, localZ, radius, {
+    minX: -obb.halfW,
+    maxX: obb.halfW,
+    minZ: -obb.halfD,
+    maxZ: obb.halfD,
+  });
+
+  if (!res.collided) {
+    return { x, z, collided: false };
+  }
+
+  // Transform pushed local position back to world coordinates
+  const worldX = obb.x + res.x * cos + res.z * sin;
+  const worldZ = obb.z - res.x * sin + res.z * cos;
+  return { x: worldX, z: worldZ, collided: true };
+}
+
+/**
+ * Clamps player to WALKABLE_BOUNDS, keeps player out of deep North Fork Maquoketa River water,
+ * and resolves horizontal collisions against all active colliders whose vertical span overlaps y.
+ */
+export function resolvePlayerCollision(x, z, y, radius = 0.48, colliders = getAllColliders()) {
   let px = x;
   let pz = z;
   let collided = false;
 
-  const maxWalkZ = Math.min(WALKABLE_BOUNDS.maxZ, RIVER_WALK_MAX_Z);
+  const minX = WALKABLE_BOUNDS.minX + radius;
+  const maxX = WALKABLE_BOUNDS.maxX - radius;
+  const minZ = WALKABLE_BOUNDS.minZ + radius;
+  const maxZ = WALKABLE_BOUNDS.maxZ - radius;
 
-  // Clamp to walkable bounds & keep out of deep river
-  const clampedX0 = clamp(px, WALKABLE_BOUNDS.minX, WALKABLE_BOUNDS.maxX);
-  const clampedZ0 = clamp(pz, WALKABLE_BOUNDS.minZ, maxWalkZ);
-  if (clampedX0 !== px || clampedZ0 !== pz) {
-    px = clampedX0;
-    pz = clampedZ0;
+  if (px < minX) {
+    px = minX;
+    collided = true;
+  } else if (px > maxX) {
+    px = maxX;
+    collided = true;
+  }
+  if (pz < minZ) {
+    pz = minZ;
+    collided = true;
+  } else if (pz > maxZ) {
+    pz = maxZ;
     collided = true;
   }
 
-  // Two passes stabilize corner contacts between adjacent AABBs
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < colliders.length; i++) {
+  // Prevent walking into deep North Fork Maquoketa River channel
+  if (px > 180) {
+    const rDist = distanceToPolyline(px, pz, OSM_FEATURES.northForkRiver);
+    const minBankDist = 17.5;
+    if (rDist < minBankDist) {
+      // Push gently westward away from river center
+      px -= minBankDist - rDist + 0.1;
+      collided = true;
+    }
+  }
+
+  const playerHeadY = y + 1.7;
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let i = 0; i < colliders.length; i += 1) {
       const box = colliders[i];
-      if (y < box.minY - 0.1 || y > box.maxY) {
+      if (playerHeadY < box.minY - 0.1 || y > box.maxY) {
         continue;
       }
-      const res = resolveCircleAABB(px, pz, radius, box);
+      const res =
+        box.halfW !== undefined && box.rotationY
+          ? resolveCircleOBB(px, pz, radius, box)
+          : resolveCircleAABB(px, pz, radius, box);
       if (res.collided) {
         px = res.x;
         pz = res.z;
@@ -758,43 +1028,33 @@ export function resolvePlayerCollision(
     }
   }
 
-  // Final bounds clamp after push-outs
-  const clampedX1 = clamp(px, WALKABLE_BOUNDS.minX, WALKABLE_BOUNDS.maxX);
-  const clampedZ1 = clamp(pz, WALKABLE_BOUNDS.minZ, maxWalkZ);
-  if (clampedX1 !== px || clampedZ1 !== pz) {
-    px = clampedX1;
-    pz = clampedZ1;
-    collided = true;
-  }
+  px = clamp(px, minX, maxX);
+  pz = clamp(pz, minZ, maxZ);
 
   return { x: px, z: pz, collided };
 }
 
 /**
- * Finds the nearest historical info point within maxDist horizontally.
+ * Finds the closest historical info point within maxDist meters in XZ.
  */
 export function getNearestInfoPoint(x, z, maxDist = 5.5) {
   let bestPoint = null;
   let bestDist = Infinity;
 
-  for (let i = 0; i < INFO_POINTS.length; i++) {
-    const point = INFO_POINTS[i];
-    const dist = Math.hypot(point.x - x, point.z - z);
+  for (let i = 0; i < INFO_POINTS.length; i += 1) {
+    const pt = INFO_POINTS[i];
+    const dist = Math.hypot(x - pt.x, z - pt.z);
     if (dist <= maxDist && dist < bestDist) {
       bestDist = dist;
-      bestPoint = point;
+      bestPoint = pt;
     }
   }
 
-  if (!bestPoint) {
-    return null;
-  }
-
-  return { point: bestPoint, distance: bestDist };
+  return bestPoint ? { point: bestPoint, distance: bestDist } : null;
 }
 
 /**
- * Creates a stateful progress tracker for discovered historical info plaques.
+ * Pure state manager tracking discovered historical info points.
  */
 export function createInfoTracker(points = INFO_POINTS) {
   const validIds = new Set(points.map((p) => p.id));
@@ -802,11 +1062,10 @@ export function createInfoTracker(points = INFO_POINTS) {
 
   return {
     collect(id) {
-      if (!validIds.has(id) || collected.has(id)) {
-        return false;
-      }
+      if (!validIds.has(id)) return false;
+      const isNew = !collected.has(id);
       collected.add(id);
-      return true;
+      return isNew;
     },
     isCollected(id) {
       return collected.has(id);
@@ -815,13 +1074,14 @@ export function createInfoTracker(points = INFO_POINTS) {
       return Array.from(collected);
     },
     getProgress() {
-      const total = points.length;
       const count = collected.size;
+      const total = validIds.size;
+      const percent = total > 0 ? Math.round((count / total) * 100) : 100;
       return {
         collected: count,
         total,
-        ratio: total > 0 ? count / total : 0,
-        complete: total > 0 && count >= total,
+        percent,
+        complete: total > 0 && count === total,
       };
     },
     reset() {
@@ -831,12 +1091,10 @@ export function createInfoTracker(points = INFO_POINTS) {
 }
 
 /**
- * Returns the next sky preset id cycling through SKY_PRESETS.
+ * Cycles through SKY_PRESETS in order.
  */
 export function getNextSkyPreset(current) {
   const idx = SKY_PRESETS.indexOf(current);
-  if (idx === -1) {
-    return SKY_PRESETS[0];
-  }
+  if (idx === -1) return SKY_PRESETS[0];
   return SKY_PRESETS[(idx + 1) % SKY_PRESETS.length];
 }
