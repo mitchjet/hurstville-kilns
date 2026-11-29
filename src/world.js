@@ -4,13 +4,17 @@ import {
   RIVER_WATER_Y,
   BRANCH_WATER_Y,
   KILNS,
+  KILN_FACING_NORMAL,
+  COOLING_SLABS,
   RETAINING_WALLS,
   PICNIC_SHELTER,
   INTERPRETIVE_SIGNS,
   SKY_PRESET_CONFIG,
   GEO_POLYLINES,
   GRAVEL_TURNAROUND_LOOP,
+  CLIFF_STAIRCASE,
   BLUFF_OVERLOOK_TRAIL,
+  LIDAR_CANOPY_TREES,
   getTerrainHeight,
   getTerrainNormal,
   getKilnBaseY,
@@ -1048,29 +1052,29 @@ function createRiverWater() {
 // ---------------------------------------------------------------------------
 
 function getPathFactor(x, z) {
-  // Real gravel parking apron just WNW of Kilns #2-#4
+  // Real gravel parking apron just WNW of the cooling-shed slabs
   const wideApron =
     smoothstep(-18, -14, x) *
-    (1 - smoothstep(2, 6, x)) *
-    smoothstep(-16, -11, z) *
-    (1 - smoothstep(18, 24, z));
+    (1 - smoothstep(1, 5, x)) *
+    smoothstep(-14, -9, z) *
+    (1 - smoothstep(20, 26, z));
 
-  // Real teardrop gravel turnaround loop with grassy island centered near (10, -30)
+  // Real teardrop gravel turnaround loop with grassy island centered near (10.5, -34)
   const loopDist = distanceToPolyline(x, z, GRAVEL_TURNAROUND_LOOP);
-  const islandMask = smoothstep(3.2, 5.2, Math.hypot(x - 10.0, z - -30.5));
-  const loopGravel = (1 - smoothstep(2.6, 5.0, loopDist)) * islandMask;
+  const islandMask = smoothstep(3.2, 5.2, Math.hypot(x - 10.5, z - -34.0));
+  const loopGravel = (1 - smoothstep(2.6, 4.9, loopDist)) * islandMask;
 
-  // Crushed-limestone apron walkway connecting directly in front of all 4 kilns
+  // Gravel forecourt walk connecting apron to the 4 concrete cooling-shed slabs
   let kilnApron = 0;
-  for (let i = 0; i < KILNS.length; i++) {
-    const k = KILNS[i];
-    const d = Math.hypot(x - (k.x - 4.4), z - (k.z - 1.6));
-    kilnApron = Math.max(kilnApron, 1 - smoothstep(3.4, 5.6, d));
+  for (let i = 0; i < COOLING_SLABS.length; i++) {
+    const s = COOLING_SLABS[i];
+    const d = Math.hypot(x - (s.x + KILN_FACING_NORMAL.x * 3.8), z - (s.z + KILN_FACING_NORMAL.z * 3.8));
+    kilnApron = Math.max(kilnApron, 1 - smoothstep(3.2, 5.2, d));
   }
 
-  // Dirt/crushed-stone overlook trail climbing the bluff behind Kiln #1
+  // Dirt/crushed-stone bluff rim trail & north cliff stairway approach
   const trailDist = distanceToPolyline(x, z, BLUFF_OVERLOOK_TRAIL);
-  const bluffTrail = (1 - smoothstep(1.3, 2.6, trailDist)) * 0.78;
+  const bluffTrail = (1 - smoothstep(1.1, 2.3, trailDist)) * 0.72;
 
   return clamp(Math.max(wideApron, loopGravel, kilnApron, bluffTrail), 0, 1);
 }
@@ -1087,15 +1091,16 @@ function buildTerrainPatch({ minX, maxX, minZ, maxZ, segX, segZ, cutout = null, 
   const pos = geo.attributes.position;
   const colors = new Float32Array(pos.count * 3);
 
-  const cGrassA = new THREE.Color(0x4b7438);
-  const cGrassB = new THREE.Color(0x618744);
-  const cForestFloor = new THREE.Color(0x3a572d);
-  const cMarsh = new THREE.Color(0x4a633b);
-  const cGravel = new THREE.Color(0xb9ad97);
+  const cGrassA = new THREE.Color(0x497236);
+  const cGrassB = new THREE.Color(0x5f8542);
+  const cForestFloor = new THREE.Color(0x3a542c);
+  const cMarsh = new THREE.Color(0x47613a);
+  const cGravel = new THREE.Color(0xbcb09a);
   const cRoad = new THREE.Color(0x42464c);
-  const cBluffRock = new THREE.Color(0x9f9681);
-  const cBluffDark = new THREE.Color(0x6d695b);
-  const cQuarryFace = new THREE.Color(0xc2b89f);
+  const cDolomiteLight = new THREE.Color(0xbdb39a);
+  const cDolomiteMid = new THREE.Color(0x968c76);
+  const cDolomiteDark = new THREE.Color(0x635d4e);
+  const cQuarryFace = new THREE.Color(0xc7bda4);
   const cRiverSand = new THREE.Color(0x7c715c);
   const cRiverBed = new THREE.Color(0x35372f);
   const tmpColor = new THREE.Color();
@@ -1113,8 +1118,8 @@ function buildTerrainPatch({ minX, maxX, minZ, maxZ, segX, segZ, cutout = null, 
     tmpColor.copy(cGrassA).lerp(cGrassB, grassWave);
 
     // Wooded upland & bluff forest floor shading
-    const uplandT = smoothstep(3.0, 12.0, wy);
-    tmpColor.lerp(cForestFloor, uplandT * 0.52);
+    const uplandT = smoothstep(4.5, 14.0, wy);
+    tmpColor.lerp(cForestFloor, uplandT * 0.54);
 
     // Marshy floodplain tint along Hurstville Branch & west of US-61
     if ((wz < -78 && wz > -245 && wx > -80 && wx < 260 && wy < 0.8) || (wx < -125 && wy < 1.2)) {
@@ -1128,16 +1133,21 @@ function buildTerrainPatch({ minX, maxX, minZ, maxZ, segX, segZ, cutout = null, 
       tmpColor.lerp(cGravel, pathT * 0.92);
     }
 
-    // Real steep Silurian dolomite escarpments (kiln bluff, First Quarry cliff, and eastern Quarry Bluff)
+    // Real sheer Silurian Hopkinton/Scotch Grove dolomite cliffs (22-25 ft kiln cliff,
+    // 80 ft First Quarry horseshoe cliff, and 140 ft eastern Quarry Bluff across the river)
     const n = getTerrainNormal(wx, wz);
-    const slopeRockT = smoothstep(0.89, 0.72, n.y) * smoothstep(2.2, 6.0, wy);
+    const slopeRockT = smoothstep(0.87, 0.62, n.y) * smoothstep(1.2, 4.2, wy);
     if (slopeRockT > 0.001) {
-      const strata = 0.5 + 0.5 * Math.sin(wy * 2.2 + wx * 0.06 + wz * 0.05);
-      const isEastQuarry = wx > 420;
+      // Multi-frequency horizontal geological bedding planes & crevice bands
+      const strataA = 0.5 + 0.5 * Math.sin(wy * 2.9 + wx * 0.04 + wz * 0.04);
+      const strataB = 0.5 + 0.5 * Math.sin(wy * 7.4 - wx * 0.09 + wz * 0.07);
+      const jointing = 0.5 + 0.5 * Math.cos(wx * 0.45 + wz * 0.42);
+      const isQuarryCliff = (wx > 85 && wx < 185 && wz > -70 && wz < 55) || wx > 420;
       workColor
-        .copy(cBluffDark)
-        .lerp(isEastQuarry ? cQuarryFace : cBluffRock, 0.35 + strata * 0.65);
-      tmpColor.lerp(workColor, slopeRockT * (1 - pathT * 0.75));
+        .copy(cDolomiteDark)
+        .lerp(cDolomiteMid, 0.35 + strataA * 0.65)
+        .lerp(isQuarryCliff ? cQuarryFace : cDolomiteLight, strataB * 0.48 * (0.65 + 0.35 * jointing));
+      tmpColor.lerp(workColor, slopeRockT * (1 - pathT * 0.6));
     }
 
     // Road shoulders & asphalt base blending under draped OSM road ribbons
@@ -1171,7 +1181,7 @@ function buildTerrainPatch({ minX, maxX, minZ, maxZ, segX, segZ, cutout = null, 
     colors[i * 3 + 2] = tmpColor.b;
   }
 
-  // Optional cutout for outer valley skirt so inner high-res terrain never z-fights
+  // Cutout inner overlap so adjacent LOD tiers never z-fight
   if (cutout && geo.index) {
     const oldIdx = geo.index.array;
     const filtered = [];
@@ -1195,9 +1205,45 @@ function buildTerrainPatch({ minX, maxX, minZ, maxZ, segX, segZ, cutout = null, 
   const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
     map: groundDetailMap,
-    roughness: 0.93,
+    roughness: 0.94,
     metalness: 0.02,
   });
+
+  // World-space triplanar-style rock strata detail on steep cliffs so vertical faces stay razor sharp
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vTerrainWorldPos;
+        varying vec3 vTerrainWorldNormal;`
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+        vTerrainWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        vTerrainWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying vec3 vTerrainWorldPos;
+        varying vec3 vTerrainWorldNormal;`
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        float cliffSlope = smoothstep(0.84, 0.56, vTerrainWorldNormal.y);
+        if (cliffSlope > 0.01) {
+          float bed1 = sin(vTerrainWorldPos.y * 4.8 + sin((vTerrainWorldPos.x + vTerrainWorldPos.z) * 0.18) * 0.9);
+          float bed2 = sin(vTerrainWorldPos.y * 12.5 + (vTerrainWorldPos.x - vTerrainWorldPos.z) * 0.22);
+          float crack = smoothstep(0.82, 0.98, abs(bed1)) * 0.16;
+          float shade = 1.0 + bed1 * 0.09 + bed2 * 0.05 - crack;
+          diffuseColor.rgb *= mix(1.0, shade, cliffSlope);
+        }`
+      );
+  };
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
@@ -1208,36 +1254,54 @@ function createTerrain(groundDetailMap) {
   const terrainGroup = new THREE.Group();
   terrainGroup.name = 'terrain';
 
-  // 1. High-resolution inner park, kilns, bluff, and highway mesh (~1.8 m grid spacing)
-  const inner = buildTerrainPatch(
+  // Tier 0: Native ~1.05 m high-density mesh over the 4 kilns, cooling slabs,
+  // 22-25 ft kiln cliff, north staircase, First Quarry hollow, and 748.6 ft First Quarry Cliff!
+  const cliffCore = buildTerrainPatch(
     {
-      minX: -120,
-      maxX: 140,
-      minZ: -130,
-      maxZ: 130,
-      segX: 144,
-      segZ: 144,
+      minX: -45,
+      maxX: 165,
+      minZ: -85,
+      maxZ: 85,
+      segX: 200,
+      segZ: 160,
     },
     groundDetailMap
   );
-  inner.name = 'terrain-inner-lidar';
-  terrainGroup.add(inner);
+  cliffCore.name = 'terrain-tier0-1m-cliff';
+  terrainGroup.add(cliffCore);
 
-  // 2. Wide 900 m x 750 m valley mesh out to North Fork Maquoketa River & 785 ft Quarry Bluff
+  // Tier 1: ~3.0 m mid-park & highway mesh covering curved Hurstville Rd, 4-lane US-61, & Hurstville Branch
+  const midPark = buildTerrainPatch(
+    {
+      minX: -135,
+      maxX: 225,
+      minZ: -165,
+      maxZ: 165,
+      segX: 120,
+      segZ: 110,
+      cutout: { minX: -40, maxX: 160, minZ: -80, maxZ: 80 },
+      yBias: -0.05,
+    },
+    groundDetailMap
+  );
+  midPark.name = 'terrain-tier1-3m-park';
+  terrainGroup.add(midPark);
+
+  // Tier 2: Wide 900 m x 750 m valley mesh out to North Fork Maquoketa River & 785 ft eastern Quarry Bluff
   const outer = buildTerrainPatch(
     {
       minX: WORLD_BOUNDS.minX,
       maxX: WORLD_BOUNDS.maxX,
       minZ: WORLD_BOUNDS.minZ,
       maxZ: WORLD_BOUNDS.maxZ,
-      segX: 150,
-      segZ: 125,
-      cutout: { minX: -112, maxX: 132, minZ: -122, maxZ: 122 },
-      yBias: -0.04,
+      segX: 136,
+      segZ: 114,
+      cutout: { minX: -128, maxX: 218, minZ: -158, maxZ: 158 },
+      yBias: -0.10,
     },
     groundDetailMap
   );
-  outer.name = 'terrain-outer-valley';
+  outer.name = 'terrain-tier2-9m-valley';
   terrainGroup.add(outer);
 
   return terrainGroup;
@@ -1450,29 +1514,41 @@ function buildKiln(kiln, assets) {
   collar.receiveShadow = true;
   root.add(collar);
 
-  // 5. Wrought-iron tie-rod star anchor plates & horizontal brace bars
-  const starGeo = new THREE.CylinderGeometry(0.18, 0.18, 0.07, 6);
-  starGeo.rotateX(Math.PI * 0.5);
-  const tieHeights = [3.6, 5.75];
+  // 5. Authentic Hurstville double horizontal weathered-timber buckstays & wrought-iron tie rods
+  const nutGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+  const rodGeo = new THREE.CylinderGeometry(0.025, 0.025, 1.0, 6);
+  const tieHeights = [3.65, 5.65];
   for (const ty of tieHeights) {
     const t = ty / stoneH;
-    const halfFace = (baseW * (1 - t) + topW * t) * 0.5;
-    for (const sx of [-1.05, 1.05]) {
-      // Front face anchors (+Z)
-      const anchorF = new THREE.Mesh(starGeo, darkIronMat);
-      anchorF.position.set(sx, ty, halfFace + 0.02);
-      root.add(anchorF);
+    const faceW = baseW * (1 - t) + topW * t;
+    const halfFace = faceW * 0.5;
+    const beamLen = faceW + 0.55;
 
-      // Side face anchors (-X and +X)
-      const anchorL = new THREE.Mesh(starGeo, darkIronMat);
-      anchorL.rotation.y = Math.PI * 0.5;
-      anchorL.position.set(-halfFace - 0.02, ty, sx);
-      root.add(anchorL);
+    // Front horizontal timber buckstay beam (+Z)
+    const frontBeam = new THREE.Mesh(new THREE.BoxGeometry(beamLen, 0.24, 0.22), barnwoodMat);
+    frontBeam.position.set(0, ty, halfFace + 0.09);
+    frontBeam.castShadow = true;
+    frontBeam.receiveShadow = true;
+    root.add(frontBeam);
 
-      const anchorR = new THREE.Mesh(starGeo, darkIronMat);
-      anchorR.rotation.y = Math.PI * 0.5;
-      anchorR.position.set(halfFace + 0.02, ty, sx);
-      root.add(anchorR);
+    // Side horizontal timber buckstay beams (-X and +X)
+    for (const side of [-1, 1]) {
+      const sideBeam = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.24, beamLen), barnwoodMat);
+      sideBeam.position.set(side * (halfFace + 0.09), ty, 0);
+      sideBeam.castShadow = true;
+      sideBeam.receiveShadow = true;
+      root.add(sideBeam);
+
+      // Corner iron tie-rod clamp plates & protruding tension rods
+      const nut = new THREE.Mesh(nutGeo, darkIronMat);
+      nut.position.set(side * (halfFace + 0.18), ty, halfFace + 0.18);
+      root.add(nut);
+
+      const rodX = new THREE.Mesh(rodGeo, darkIronMat);
+      rodX.rotation.z = Math.PI * 0.5;
+      rodX.scale.set(1, beamLen + 0.15, 1);
+      rodX.position.set(0, ty + 0.15, halfFace + 0.12);
+      root.add(rodX);
     }
   }
 
@@ -1491,43 +1567,45 @@ function buildKiln(kiln, assets) {
   frontPortal.position.set(0, 0, frontZAtArch);
   root.add(frontPortal);
 
-  // 7. Arched Side Firebox Portals (-X and +X faces)
-  const sideY = 1.45;
+  // 7. Compact Lower Side Firebox Portals (-X and +X faces)
+  const sideY = 1.05;
   const sideT = sideY / stoneH;
   const sideXAtArch = (baseW * (1 - sideT) + topW * sideT) * 0.5;
 
   const leftFirebox = createArchedPortal({
-    width: 1.1,
-    height: 1.48,
-    depth: 0.9,
+    width: 0.96,
+    height: 1.25,
+    depth: 0.85,
     brickMat: firebrickMat,
     darkInteriorMat,
     ironMat: darkIronMat,
     stoneMat: capStoneMat,
     isFrontDraw: false,
   });
-  leftFirebox.position.set(-sideXAtArch, sideY, 0.35);
+  leftFirebox.position.set(-sideXAtArch, sideY, 0.45);
   leftFirebox.rotation.y = -Math.PI * 0.5;
   root.add(leftFirebox);
 
   const rightFirebox = createArchedPortal({
-    width: 1.1,
-    height: 1.48,
-    depth: 0.9,
+    width: 0.96,
+    height: 1.25,
+    depth: 0.85,
     brickMat: firebrickMat,
     darkInteriorMat,
     ironMat: darkIronMat,
     stoneMat: capStoneMat,
     isFrontDraw: false,
   });
-  rightFirebox.position.set(sideXAtArch, sideY, 0.35);
+  rightFirebox.position.set(sideXAtArch, sideY, 0.45);
   rightFirebox.rotation.y = Math.PI * 0.5;
   root.add(rightFirebox);
 
-  // 8. Tall Riveted Cylindrical Metal Stack (4.6 m above stone base)
-  const stackBaseY = stoneH + 0.25;
+  // 8. Authentic Wide Riveted Cylindrical Sheet-Iron Stack (~2.45 m dia x 3.4 m tall)
+  const stackBaseY = stoneH + 0.18;
+  const stackTopR = 1.18;
+  const stackBotR = 1.26;
   const stackOuter = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.88, 1.05, stackH, 24, 1, true),
+    new THREE.CylinderGeometry(stackTopR, stackBotR, stackH, 28, 1, true),
     rustedIronMat
   );
   stackOuter.position.y = stackBaseY + stackH * 0.5;
@@ -1537,7 +1615,7 @@ function buildKiln(kiln, assets) {
 
   // Dark inner flue wall
   const stackInner = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.84, 1.0, stackH - 0.04, 20, 1, true),
+    new THREE.CylinderGeometry(stackTopR - 0.04, stackBotR - 0.04, stackH - 0.04, 24, 1, true),
     darkInteriorMat
   );
   stackInner.material = darkInteriorMat.clone();
@@ -1545,20 +1623,20 @@ function buildKiln(kiln, assets) {
   stackInner.position.y = stackBaseY + stackH * 0.5;
   root.add(stackInner);
 
-  // Top rolled iron lip ring & 4 horizontal reinforcing bands
+  // Top rolled iron lip ring & riveted horizontal seam bands
   const rimTorus = new THREE.Mesh(
-    new THREE.TorusGeometry(0.88, 0.055, 8, 24),
+    new THREE.TorusGeometry(stackTopR, 0.055, 8, 28),
     darkIronMat
   );
   rimTorus.rotation.x = Math.PI * 0.5;
   rimTorus.position.y = stackBaseY + stackH;
   root.add(rimTorus);
 
-  for (let band = 0; band < 4; band++) {
-    const bt = (band + 0.45) / 4;
-    const br = 1.05 * (1 - bt) + 0.88 * bt + 0.025;
+  for (let band = 0; band < 3; band++) {
+    const bt = (band + 0.5) / 3;
+    const br = stackBotR * (1 - bt) + stackTopR * bt + 0.02;
     const ring = new THREE.Mesh(
-      new THREE.CylinderGeometry(br, br, 0.11, 24),
+      new THREE.CylinderGeometry(br, br, 0.09, 28),
       darkIronMat
     );
     ring.position.y = stackBaseY + bt * stackH;
@@ -1830,25 +1908,74 @@ function buildKiln(kiln, assets) {
 // Retaining Walls, Bluff Rock Outcrops & Quarry Cliff Ledges
 // ---------------------------------------------------------------------------
 
-function buildRetainingWallsAndRocks(limestoneMat, capStoneMat, quarryRockMat, barnwoodMat) {
+function createChainLinkTexture() {
+  const canvas = makeCanvas(128, 128);
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 128, 128);
+  ctx.strokeStyle = 'rgba(205, 212, 218, 0.85)';
+  ctx.lineWidth = 2.2;
+  const step = 16;
+  for (let i = -128; i <= 256; i += step) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + 128, 128);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(i + 128, 0);
+    ctx.lineTo(i, 128);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  setSRGB(tex);
+  return tex;
+}
+
+function buildRetainingWallsAndRocks(limestoneMat, capStoneMat, quarryRockMat, barnwoodMat, darkIronMat) {
   const group = new THREE.Group();
   group.name = 'retaining-walls-and-rocks';
 
-  // 1. Five oriented historic stone retaining walls supporting the bluff bench between/flanking kilns
+  const concreteMat = new THREE.MeshStandardMaterial({
+    color: 0xbcb5a6,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const galvMat = new THREE.MeshStandardMaterial({
+    color: 0xadb5bd,
+    roughness: 0.48,
+    metalness: 0.65,
+  });
+
+  const modernFenceGroup = new THREE.Group();
+  modernFenceGroup.name = 'cliff-brow-safety-fence';
+  group.add(modernFenceGroup);
+
+  const historicTrestleGroup = new THREE.Group();
+  historicTrestleGroup.name = 'historic-charging-trestle';
+  historicTrestleGroup.visible = false;
+  group.add(historicTrestleGroup);
+
+  const chainLinkTex = createChainLinkTexture();
+
+  // 1. Five full-height (~22 ft / 6.6-7.2 m) coursed-limestone cliff retaining walls
+  // anchored directly from the lower park apron flush up to the 684-690 ft cliff charging bench!
   for (const wall of RETAINING_WALLS) {
-    const baseY = getTerrainHeight(wall.x, wall.z);
-    const footDepth = 2.4;
+    const frontX = wall.x + KILN_FACING_NORMAL.x * 4.6;
+    const frontZ = wall.z + KILN_FACING_NORMAL.z * 4.6;
+    const apronY = getTerrainHeight(frontX, frontZ);
+    const footDepth = 2.6;
     const wallGeo = createBatteredBoxGeometry(
       wall.length,
       wall.thickness,
-      wall.length * 0.96,
-      wall.thickness * 0.86,
+      wall.length * 0.97,
+      wall.thickness * 0.88,
       wall.height + footDepth,
       0.27
     );
 
     const wallGroup = new THREE.Group();
-    wallGroup.position.set(wall.x, baseY, wall.z);
+    wallGroup.position.set(wall.x, apronY, wall.z);
     wallGroup.rotation.y = wall.rotationY || 0;
 
     const wallMesh = new THREE.Mesh(wallGeo, limestoneMat);
@@ -1858,40 +1985,197 @@ function buildRetainingWallsAndRocks(limestoneMat, capStoneMat, quarryRockMat, b
     wallGroup.add(wallMesh);
 
     const cap = new THREE.Mesh(
-      new THREE.BoxGeometry(wall.length * 0.98 + 0.16, 0.24, wall.thickness * 0.9 + 0.16),
+      new THREE.BoxGeometry(wall.length * 0.98 + 0.16, 0.24, wall.thickness * 0.92 + 0.16),
       capStoneMat
     );
     cap.position.y = wall.height + 0.08;
     cap.castShadow = true;
     cap.receiveShadow = true;
     wallGroup.add(cap);
-
     group.add(wallGroup);
+
+    // 1b. Present-day galvanized chain-link safety fence along the top brow of each cliff retaining wall
+    const fenceSeg = new THREE.Group();
+    fenceSeg.position.set(wall.x, apronY + wall.height + 0.2, wall.z);
+    fenceSeg.rotation.y = wall.rotationY || 0;
+    const fenceH = 1.25;
+    const fz = wall.thickness * 0.34;
+    const postCount = Math.max(3, Math.round(wall.length / 2.6) + 1);
+    for (let p = 0; p < postCount; p++) {
+      const fx = -wall.length * 0.47 + (p / (postCount - 1)) * (wall.length * 0.94);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, fenceH, 6), galvMat);
+      post.position.set(fx, fenceH * 0.5, fz);
+      fenceSeg.add(post);
+    }
+    const topRail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, wall.length * 0.95, 6), galvMat);
+    topRail.rotation.z = Math.PI * 0.5;
+    topRail.position.set(0, fenceH - 0.04, fz);
+    fenceSeg.add(topRail);
+
+    const meshTex = chainLinkTex.clone();
+    meshTex.needsUpdate = true;
+    meshTex.repeat.set(Math.max(2, Math.round(wall.length * 1.1)), 1.4);
+    const wireMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(wall.length * 0.94, fenceH - 0.08),
+      new THREE.MeshStandardMaterial({
+        map: meshTex,
+        transparent: true,
+        alphaTest: 0.15,
+        side: THREE.DoubleSide,
+        roughness: 0.55,
+        metalness: 0.5,
+      })
+    );
+    wireMesh.position.set(0, fenceH * 0.5, fz);
+    fenceSeg.add(wireMesh);
+    modernFenceGroup.add(fenceSeg);
   }
 
-  // 2. Stratified angular Silurian dolomite ledge outcrops embedded naturally in real steep cliff slopes
+  // 1c. Historical Operating Mode (O): Reconstructed wooden wagon/tramway charging trestle
+  // running continuously along the 686 ft cliff brow across the tops of all 4 draw kilns!
+  if (barnwoodMat) {
+    const kFirst = KILNS[0];
+    const kLast = KILNS[KILNS.length - 1];
+    const trestleLen = Math.hypot(kLast.x - kFirst.x, kLast.z - kFirst.z) + 10.0;
+    const midX = (kFirst.x + kLast.x) * 0.5 - KILN_FACING_NORMAL.x * 1.1;
+    const midZ = (kFirst.z + kLast.z) * 0.5 - KILN_FACING_NORMAL.z * 1.1;
+    const deckY = getKilnBaseY(KILNS[1]) + KILNS[1].stoneHeight + 0.52;
+
+    const trestle = new THREE.Group();
+    trestle.position.set(midX, deckY, midZ);
+    trestle.rotation.y = kFirst.rotationY;
+
+    // Plank deck & heavy stringers
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(trestleLen, 0.18, 2.55), barnwoodMat);
+    deck.castShadow = true;
+    deck.receiveShadow = true;
+    trestle.add(deck);
+
+    for (const sz of [-1.1, 1.1]) {
+      const stringer = new THREE.Mesh(new THREE.BoxGeometry(trestleLen, 0.28, 0.22), barnwoodMat);
+      stringer.position.set(0, -0.22, sz);
+      trestle.add(stringer);
+
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(trestleLen, 0.18, 0.16), barnwoodMat);
+      guard.position.set(0, 0.18, sz * 1.05);
+      trestle.add(guard);
+    }
+
+    // Narrow-gauge iron ore-cart rails along the charging deck
+    const railMat = darkIronMat || galvMat;
+    for (const rz of [-0.46, 0.46]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(trestleLen, 0.08, 0.07), railMat);
+      rail.position.set(0, 0.13, rz);
+      trestle.add(rail);
+    }
+
+    // Timber guard-rail posts along the outer cliff edge (+Z in local kiln frame)
+    const railPostCount = Math.floor(trestleLen / 3.2);
+    for (let i = 0; i <= railPostCount; i++) {
+      const px = -trestleLen * 0.48 + (i / railPostCount) * (trestleLen * 0.96);
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 0.14), barnwoodMat);
+      post.position.set(px, 0.55, 1.2);
+      trestle.add(post);
+    }
+    const handrail = new THREE.Mesh(new THREE.BoxGeometry(trestleLen * 0.97, 0.1, 0.12), barnwoodMat);
+    handrail.position.set(0, 1.02, 1.2);
+    trestle.add(handrail);
+
+    historicTrestleGroup.add(trestle);
+  }
+
+  // 2. Four raised concrete & limestone cooling-shed foundation slabs directly in front of each kiln
+  // (complete with low limestone perimeter curbs & twin square masonry wing-wall piers flanking each draw arch)
+  for (let i = 0; i < COOLING_SLABS.length; i++) {
+    const slab = COOLING_SLABS[i];
+    const kilnBaseY = KILNS[i] ? getKilnBaseY(KILNS[i]) : getTerrainHeight(slab.x, slab.z);
+    const slabY = Math.max(getTerrainHeight(slab.x, slab.z), kilnBaseY - 0.14);
+    const sg = new THREE.Group();
+    sg.position.set(slab.x, slabY, slab.z);
+    sg.rotation.y = slab.rotationY;
+    sg.name = slab.id;
+
+    // Main weathered concrete floor pad with deep buried skirt so edges never float on slope
+    const pad = new THREE.Mesh(
+      new THREE.BoxGeometry(slab.width, 1.35, slab.depth),
+      concreteMat
+    );
+    pad.position.y = -0.35;
+    pad.receiveShadow = true;
+    pad.castShadow = true;
+    sg.add(pad);
+
+    // Low weathered stone foundation curb along left, right, and rear sides
+    const curbH = 0.52;
+    const curbT = 0.42;
+    for (const side of [-1, 1]) {
+      const sideCurb = new THREE.Mesh(
+        new THREE.BoxGeometry(curbT, curbH, slab.depth),
+        capStoneMat
+      );
+      sideCurb.position.set(side * (slab.width * 0.5 - curbT * 0.5), 0.32 + curbH * 0.5, 0);
+      sideCurb.castShadow = true;
+      sideCurb.receiveShadow = true;
+      sg.add(sideCurb);
+    }
+
+    // Rear low foundation wall connecting between the twin wing piers (leaving center draw opening clear)
+    const wingSpan = (slab.width - 3.6) * 0.5;
+    for (const side of [-1, 1]) {
+      const rearWall = new THREE.Mesh(
+        new THREE.BoxGeometry(wingSpan, 0.72, 0.46),
+        capStoneMat
+      );
+      rearWall.position.set(
+        side * (1.8 + wingSpan * 0.5),
+        0.32 + 0.36,
+        -slab.depth * 0.5 + 0.28
+      );
+      rearWall.castShadow = true;
+      rearWall.receiveShadow = true;
+      sg.add(rearWall);
+
+      // Iconic twin square stone wing-wall buttress piers flanking each draw arch
+      const pier = new THREE.Mesh(
+        new THREE.BoxGeometry(0.68, 1.55, 1.45),
+        capStoneMat
+      );
+      pier.position.set(side * 1.85, 0.32 + 0.77, -slab.depth * 0.5 + 0.72);
+      pier.castShadow = true;
+      pier.receiveShadow = true;
+      sg.add(pier);
+    }
+
+    group.add(sg);
+  }
+
+  // 3. Stratified angular Silurian dolomite cliff ledges embedded in First Quarry Cliff & bluff faces
   const rng = createRng(187120);
-  for (let i = 0; i < 42; i++) {
-    const rx = 28 + rng() * 96;
-    const rz = -56 + rng() * 116;
+  for (let i = 0; i < 46; i++) {
+    const rx = 38 + rng() * 118;
+    const rz = -62 + rng() * 124;
     if (distanceToPolyline(rx, rz, BLUFF_OVERLOOK_TRAIL) < 5.5) continue;
     const n = getTerrainNormal(rx, rz);
-    if (n.y > 0.86) continue;
+    if (n.y > 0.84) continue;
     const ry = getTerrainHeight(rx, rz);
-    if (ry < 3.5) continue;
+    if (ry < 4.5) continue;
 
-    const sx = 3.2 + rng() * 4.8;
-    const sy = 1.2 + rng() * 1.9;
-    const sz = 2.0 + rng() * 3.0;
+    const sx = 3.6 + rng() * 5.6;
+    const sy = 1.4 + rng() * 2.2;
+    const sz = 2.2 + rng() * 3.4;
     const ledge = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), quarryRockMat);
     ledge.position.set(rx, ry - sy * 0.42, rz);
-    ledge.rotation.set((rng() - 0.5) * 0.1, Math.atan2(n.x, n.z) + (rng() - 0.5) * 0.35, (rng() - 0.5) * 0.08);
+    ledge.rotation.set(
+      (rng() - 0.5) * 0.08,
+      Math.atan2(n.x, n.z) + (rng() - 0.5) * 0.32,
+      (rng() - 0.5) * 0.08
+    );
     ledge.castShadow = true;
     ledge.receiveShadow = true;
     group.add(ledge);
   }
 
-  // 3. Dramatic stepped limestone quarry ledges on the 785 ft Silurian Quarry Bluff east of the river
+  // 4. Stepped limestone quarry ledges on the 785 ft Silurian Quarry Bluff east of the river
   for (let i = 0; i < 38; i++) {
     const qx = 455 + rng() * 165;
     const qz = -245 + rng() * 215;
@@ -1910,7 +2194,7 @@ function buildRetainingWallsAndRocks(limestoneMat, capStoneMat, quarryRockMat, b
     group.add(ledge);
   }
 
-  // 4. Historic ~1900 narrow-gauge quarry railway bridge concrete piers standing in North Fork Maquoketa River
+  // 5. Historic ~1900 narrow-gauge quarry railway bridge concrete piers in North Fork Maquoketa River
   const pierMat = new THREE.MeshStandardMaterial({ color: 0x9b968a, roughness: 0.94, metalness: 0.02 });
   const bridgePiers = [
     [426, -104, 4.6],
@@ -1927,57 +2211,62 @@ function buildRetainingWallsAndRocks(limestoneMat, capStoneMat, quarryRockMat, b
     group.add(pier);
   }
 
-  // 5. Timber steps & rustic rail posts guiding visitors up the real bluff overlook trail behind Kiln #1
+  // 6. Real Wooden Park Staircase climbing the north cliff cut beside Kiln #1 (657 ft -> 684 ft)
   if (barnwoodMat) {
-    const trailSampled = resamplePolyline(BLUFF_OVERLOOK_TRAIL.slice(0, 6), 2.4);
-    const stepGeo = new THREE.BoxGeometry(1.75, 0.14, 0.34);
-    const postGeo = new THREE.BoxGeometry(0.11, 1.05, 0.11);
-    for (let i = 0; i < trailSampled.length - 1; i++) {
-      const [sx, sz] = trailSampled[i];
-      const [nx, nz] = trailSampled[i + 1];
+    const stairSampled = resamplePolyline(CLIFF_STAIRCASE, 0.55);
+    const treadGeo = new THREE.BoxGeometry(1.75, 0.1, 0.36);
+    const postGeo = new THREE.BoxGeometry(0.1, 1.05, 0.1);
+    const prevLeft = new THREE.Vector3();
+    const prevRight = new THREE.Vector3();
+    let hasPrev = false;
+
+    for (let i = 0; i < stairSampled.length - 1; i++) {
+      const [sx, sz] = stairSampled[i];
+      const [nx, nz] = stairSampled[i + 1];
       const sy = getTerrainHeight(sx, sz);
-      const ny = getTerrainHeight(nx, nz);
       const angle = Math.atan2(nx - sx, nz - sz);
 
-      if (Math.abs(ny - sy) > 0.18) {
-        const step = new THREE.Mesh(stepGeo, barnwoodMat);
-        step.position.set(sx, sy + 0.04, sz);
-        step.rotation.y = angle;
-        step.receiveShadow = true;
-        group.add(step);
-      }
+      const tread = new THREE.Mesh(treadGeo, barnwoodMat);
+      tread.position.set(sx, sy + 0.06, sz);
+      tread.rotation.y = angle;
+      tread.castShadow = true;
+      tread.receiveShadow = true;
+      group.add(tread);
 
-      if (i % 2 === 0) {
+      if (i % 4 === 0 || i === stairSampled.length - 2) {
         const rx = -Math.cos(angle);
         const rz = Math.sin(angle);
-        const post = new THREE.Mesh(postGeo, barnwoodMat);
-        post.position.set(sx + rx * 1.1, sy + 0.45, sz + rz * 1.1);
-        post.castShadow = true;
-        group.add(post);
+        const curLeft = new THREE.Vector3(sx - rx * 0.92, sy + 0.96, sz - rz * 0.92);
+        const curRight = new THREE.Vector3(sx + rx * 0.92, sy + 0.96, sz + rz * 0.92);
+
+        for (const pt of [curLeft, curRight]) {
+          const post = new THREE.Mesh(postGeo, barnwoodMat);
+          post.position.set(pt.x, pt.y - 0.45, pt.z);
+          post.castShadow = true;
+          group.add(post);
+        }
+
+        if (hasPrev) {
+          for (const [a, b] of [
+            [prevLeft, curLeft],
+            [prevRight, curRight],
+          ]) {
+            const len = a.distanceTo(b);
+            const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, len + 0.08), barnwoodMat);
+            rail.position.copy(a).lerp(b, 0.5);
+            rail.lookAt(b);
+            rail.castShadow = true;
+            group.add(rail);
+          }
+        }
+        prevLeft.copy(curLeft);
+        prevRight.copy(curRight);
+        hasPrev = true;
       }
     }
   }
 
-  // 6. Scattered cut limestone blocks near kiln apron edges
-  const outcropGeo = new THREE.DodecahedronGeometry(1.0, 0);
-  const parkBoulders = [
-    [18.5, -27.5, 0.72],
-    [19.8, -28.4, 0.54],
-    [-1.5, 37.2, 0.78],
-    [-2.8, 38.5, 0.56],
-  ];
-  for (const [bx, bz, bs] of parkBoulders) {
-    const by = getTerrainHeight(bx, bz);
-    const bMesh = new THREE.Mesh(outcropGeo, capStoneMat);
-    bMesh.scale.set(bs * 1.35, bs * 0.65, bs);
-    bMesh.position.set(bx, by + bs * 0.18, bz);
-    bMesh.rotation.set(0.1, bx * 0.7, 0.08);
-    bMesh.castShadow = true;
-    bMesh.receiveShadow = true;
-    group.add(bMesh);
-  }
-
-  return group;
+  return { group, modernFenceGroup, historicTrestleGroup };
 }
 
 // ---------------------------------------------------------------------------
@@ -2307,18 +2596,25 @@ function buildTreesAndFoliage() {
   const coneGeo = new THREE.ConeGeometry(1.0, 1.0, 7);
 
   function isClearForTree(x, z) {
-    if (getPathFactor(x, z) > 0.12) return false;
+    if (getPathFactor(x, z) > 0.14) return false;
     if (distanceToPolyline(x, z, GEO_POLYLINES.hurstvilleRoad) < 7.5) return false;
     if (distanceToPolyline(x, z, GEO_POLYLINES.us61Northbound) < 11.5) return false;
     if (distanceToPolyline(x, z, GEO_POLYLINES.us61Southbound) < 11.5) return false;
+    if (distanceToPolyline(x, z, CLIFF_STAIRCASE) < 4.0) return false;
     if (distanceToPolyline(x, z, BLUFF_OVERLOOK_TRAIL) < 4.5) return false;
-    if (Math.hypot(x - PICNIC_SHELTER.x, z - PICNIC_SHELTER.z) < 9.0) return false;
-    // Keep front kiln apron & viewing corridor clear
-    if (x > -24 && x < 24 && z > -46 && z < 36) return false;
-    // Keep bluff overlook viewpoints & panoramic sightline open toward the river & quarry
-    if (Math.hypot(x - 84, z - 12) < 9.5) return false;
-    if (Math.hypot(x - 136, z - -18) < 22.0) return false;
-    if (x > 136 && x < 240 && z > -75 && z < 15) return false;
+    if (Math.hypot(x - PICNIC_SHELTER.x, z - PICNIC_SHELTER.z) < 8.5) return false;
+    // Keep front cooling-shed slabs & gravel forecourt open
+    for (let i = 0; i < KILNS.length; i++) {
+      const k = KILNS[i];
+      if (Math.hypot(x - k.x, z - k.z) < 6.2) return false;
+      const s = COOLING_SLABS[i];
+      if (Math.hypot(x - s.x, z - s.z) < 7.8) return false;
+    }
+    if (x > -24 && x < 18 && z > -46 && z < 32) return false;
+    // Keep upper charging bench plaque & 747 ft First Quarry Cliff overlook sightline open!
+    if (Math.hypot(x - 33.5, z - -16.0) < 6.5) return false;
+    if (Math.hypot(x - 132, z - -32) < 18.0) return false;
+    if (x > 132 && x < 245 && z > -85 && z < 10) return false;
     if (x > 165 && distanceToPolyline(x, z, GEO_POLYLINES.northForkRiver) < 23) return false;
     return true;
   }
@@ -2380,36 +2676,52 @@ function buildTreesAndFoliage() {
     group.add(tree);
   }
 
-  // 1. Wooded Hurstville Limestone Bluff behind the 4 kilns (matching real aerial canopy!)
-  for (let i = 0; i < 62; i++) {
-    const bx = 24 + rng() * 145;
-    const bz = -68 + rng() * 136;
-    if (!isClearForTree(bx, bz)) continue;
-    const scale = 1.05 + rng() * 0.72;
-    const nearShadow = bx < 70;
-    if (rng() > 0.34) addBroadleafTree(bx, bz, scale, nearShadow);
-    else addCedarTree(bx, bz, scale * 0.92, nearShadow);
+  // 1. Real Iowa 2020 LiDAR CHM tree crowns (exact DSM - DEM locations & heights!)
+  for (let i = 0; i < LIDAR_CANOPY_TREES.length; i++) {
+    const [tx, tz, canopyH] = LIDAR_CANOPY_TREES[i];
+    if (!isClearForTree(tx, tz)) continue;
+    const scale = clamp(canopyH / 7.4, 0.85, 2.05);
+    const castShadow = tx < 75 && tz > -65 && tz < 55;
+    if (rng() > 0.24) addBroadleafTree(tx, tz, scale, castShadow);
+    else addCedarTree(tx, tz, scale * 0.9, castShadow);
   }
 
-  // 2. Wooded hollow along Hurstville Branch & south edge of park near Kiln #4
-  for (let i = 0; i < 34; i++) {
-    const hx = -30 + rng() * 195;
-    const hz = rng() > 0.35 ? -66 - rng() * 72 : 34 + rng() * 48;
+  // 2. Signature cliff-brow mature oaks rising directly out of the 685 ft bluff behind the 22 ft wall
+  const browOaks = [
+    [34.5, -21.0, 1.55],
+    [30.5, -10.5, 1.65],
+    [24.0, 4.5, 1.5],
+    [15.5, 22.0, 1.6],
+    [8.0, 36.0, 1.45],
+    [40.0, -34.0, 1.45],
+    [48.0, -6.0, 1.55],
+    [44.0, 14.0, 1.5],
+    [34.0, 28.0, 1.4],
+  ];
+  for (const [bx, bz, bs] of browOaks) {
+    if (!isClearForTree(bx, bz)) continue;
+    addBroadleafTree(bx, bz, bs, true);
+  }
+
+  // 3. Wooded First Quarry hollow & Hurstville Branch creek corridor
+  for (let i = 0; i < 42; i++) {
+    const hx = 28 + rng() * 140;
+    const hz = rng() > 0.4 ? -72 - rng() * 68 : -48 + rng() * 98;
     if (!isClearForTree(hx, hz)) continue;
     const scale = 1.0 + rng() * 0.65;
     if (rng() > 0.3) addBroadleafTree(hx, hz, scale, false);
     else addCedarTree(hx, hz, scale * 0.9, false);
   }
 
-  // 3. Roadside strip between Hurstville Rd and US-61 (south section, matching aerial!)
-  for (let i = 0; i < 18; i++) {
+  // 4. Roadside woods south of Hurstville Rd & west of US-61
+  for (let i = 0; i < 16; i++) {
     const wx = -72 + rng() * 45;
-    const wz = 22 + rng() * 95;
+    const wz = 24 + rng() * 92;
     if (!isClearForTree(wx, wz)) continue;
     addBroadleafTree(wx, wz, 0.95 + rng() * 0.55, false);
   }
 
-  // 4. Distant North Fork Maquoketa River cottonwoods & 785 ft Quarry Bluff crowning forest
+  // 5. Distant North Fork Maquoketa River cottonwoods & 785 ft eastern Quarry Bluff forest
   for (let i = 0; i < 46; i++) {
     const qx = 340 + rng() * 290;
     const qz = -280 + rng() * 480;
@@ -2421,7 +2733,7 @@ function buildTreesAndFoliage() {
     else addCedarTree(qx, qz, scale * 0.95, false);
   }
 
-  // 5. Marsh & creekbank reeds along Hurstville Branch
+  // 6. Marsh & creekbank reeds along Hurstville Branch
   const reedGeo = new THREE.ConeGeometry(0.24, 1.1, 5);
   for (let i = 0; i < 36; i++) {
     const rx = -10 + rng() * 170;
@@ -2526,10 +2838,16 @@ export function createWorld(scene, renderer) {
   const sky = createSkyDome();
   group.add(sky.mesh);
 
+  const isMobileCoarse =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+  const shadowSize = isMobileCoarse ? 1024 : 2048;
+
   const sunLight = new THREE.DirectionalLight(0xfff5e4, 2.55);
   sunLight.castShadow = true;
-  sunLight.shadow.mapSize.width = 2048;
-  sunLight.shadow.mapSize.height = 2048;
+  sunLight.shadow.mapSize.width = shadowSize;
+  sunLight.shadow.mapSize.height = shadowSize;
   sunLight.shadow.camera.near = 4;
   sunLight.shadow.camera.far = 290;
   sunLight.shadow.camera.left = -78;
@@ -2551,7 +2869,7 @@ export function createWorld(scene, renderer) {
   const fog = new THREE.FogExp2(0xc5dceb, 0.00145);
   scene.fog = fog;
 
-  // 3. Terrain, Highway, River, Retaining Walls & Quarry Bluff
+  // 3. Terrain, Highway, River, Retaining Walls, Cooling Slabs & Quarry Bluff
   const terrain = createTerrain(groundDetailMap);
   group.add(terrain);
 
@@ -2565,9 +2883,10 @@ export function createWorld(scene, renderer) {
     limestoneMat,
     capStoneMat,
     quarryRockMat,
-    barnwoodMat
+    barnwoodMat,
+    darkIronMat
   );
-  group.add(wallsAndRocks);
+  group.add(wallsAndRocks.group);
 
   // 4. Four Historic Draw Kilns
   const kilnInstances = KILNS.map((k) => {
@@ -2689,6 +3008,12 @@ export function createWorld(scene, renderer) {
       if (!operatingMode) {
         k.fireLight.intensity = 0;
       }
+    }
+    if (wallsAndRocks.modernFenceGroup) {
+      wallsAndRocks.modernFenceGroup.visible = !operatingMode;
+    }
+    if (wallsAndRocks.historicTrestleGroup) {
+      wallsAndRocks.historicTrestleGroup.visible = operatingMode;
     }
     return operatingMode;
   }

@@ -8,9 +8,9 @@ import {
   RIVER_WATER_Y,
 } from './site_math.js';
 
-const SPAWN_X = -10.5;
-const SPAWN_Z = 3.0;
-const SPAWN_YAW = -1.933; // Facing ESE directly toward the four Hurstville Lime Kilns & wooded bluff
+const SPAWN_X = -8.5;
+const SPAWN_Z = 2.0;
+const SPAWN_YAW = -2.004; // Facing ESE directly across cooling-shed slabs toward the 4 cliff-embedded kilns
 
 const PLAYER_RADIUS = 0.48;
 const WALK_SPEED = 5.2;
@@ -44,6 +44,7 @@ const ORBIT_TARGET_HEIGHT = 1.8;
 const ORBIT_GROUND_CLEARANCE = 0.95;
 
 const DRAG_THRESHOLD_PX = 5;
+const TOUCH_DRAG_THRESHOLD_PX = 14;
 const YAW_SENSITIVITY = 0.0055;
 const PITCH_SENSITIVITY = 0.0045;
 
@@ -377,7 +378,7 @@ export function createPlayer(scene, camera, domElement) {
   const desiredCameraPos = new THREE.Vector3();
   const desiredLookTarget = new THREE.Vector3();
 
-  // Keyboard state
+  // Keyboard + analog touch joystick state
   const keys = {
     forward: false,
     backward: false,
@@ -385,15 +386,15 @@ export function createPlayer(scene, camera, domElement) {
     right: false,
     sprint: false,
   };
+  const analog = {
+    right: 0,
+    forward: 0,
+    sprint: false,
+  };
 
-  // Pointer drag state
-  let isPointerDown = false;
-  let activePointerId = null;
-  let downX = 0;
-  let downY = 0;
-  let lastX = 0;
-  let lastY = 0;
-  let dragActive = false;
+  // Multi-pointer look & two-finger pinch-to-zoom state (strictly scoped to canvas pointers)
+  const activePointers = new Map(); // pointerId -> { downX, downY, x, y, type }
+  let lastPinchDist = null;
   let lastInteractionDragged = false;
 
   function clearKeys() {
@@ -402,6 +403,9 @@ export function createPlayer(scene, camera, domElement) {
     keys.left = false;
     keys.right = false;
     keys.sprint = false;
+    analog.right = 0;
+    analog.forward = 0;
+    analog.sprint = false;
     state.jumpBufferTimer = 0;
   }
 
@@ -473,53 +477,90 @@ export function createPlayer(scene, camera, domElement) {
     }
   }
 
+  function getTwoPointerDistance() {
+    if (activePointers.size < 2) return null;
+    const iter = activePointers.values();
+    const p1 = iter.next().value;
+    const p2 = iter.next().value;
+    return Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  }
+
   function onPointerDown(e) {
-    // Allow primary mouse button (0) and touch/pen pointers
     if (e.pointerType === 'mouse' && e.button !== 0) return;
 
-    isPointerDown = true;
-    activePointerId = e.pointerId;
-    downX = e.clientX;
-    downY = e.clientY;
-    lastX = e.clientX;
-    lastY = e.clientY;
-    dragActive = false;
-    lastInteractionDragged = false;
+    activePointers.set(e.pointerId, {
+      downX: e.clientX,
+      downY: e.clientY,
+      x: e.clientX,
+      y: e.clientY,
+      type: e.pointerType || 'mouse',
+    });
+
+    if (activePointers.size === 1) {
+      lastInteractionDragged = false;
+      lastPinchDist = null;
+    } else if (activePointers.size === 2) {
+      lastInteractionDragged = true;
+      lastPinchDist = getTwoPointerDistance();
+    }
   }
 
   function onPointerMove(e) {
-    if (!isPointerDown || e.pointerId !== activePointerId) return;
+    const rec = activePointers.get(e.pointerId);
+    if (!rec) return;
 
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
-    lastX = e.clientX;
-    lastY = e.clientY;
+    const dx = e.clientX - rec.x;
+    const dy = e.clientY - rec.y;
+    rec.x = e.clientX;
+    rec.y = e.clientY;
 
-    const totalDist = Math.hypot(e.clientX - downX, e.clientY - downY);
-    if (!dragActive && totalDist > DRAG_THRESHOLD_PX) {
-      dragActive = true;
+    // Two-finger pinch-to-zoom on touch screens
+    if (activePointers.size >= 2) {
+      const dist = getTwoPointerDistance();
+      if (dist !== null && lastPinchDist !== null) {
+        const pinchDelta = lastPinchDist - dist;
+        if (Math.abs(pinchDelta) > 0.25) {
+          if (cameraMode === 'follow') {
+            followDistance = clamp(followDistance + pinchDelta * 0.032, FOLLOW_MIN_DIST, FOLLOW_MAX_DIST);
+          } else {
+            orbitDistance = clamp(orbitDistance + pinchDelta * 0.095, ORBIT_MIN_DIST, ORBIT_MAX_DIST);
+          }
+        }
+      }
+      lastPinchDist = dist;
+      lastInteractionDragged = true;
+      return;
+    }
+
+    const threshold = rec.type === 'touch' ? TOUCH_DRAG_THRESHOLD_PX : DRAG_THRESHOLD_PX;
+    const totalDist = Math.hypot(e.clientX - rec.downX, e.clientY - rec.downY);
+    if (totalDist > threshold) {
       lastInteractionDragged = true;
     }
 
-    camYaw = wrapAngle(camYaw - dx * YAW_SENSITIVITY);
+    const sensScale = rec.type === 'touch' ? 1.25 : 1.0;
+    camYaw = wrapAngle(camYaw - dx * YAW_SENSITIVITY * sensScale);
     if (cameraMode === 'follow') {
-      followPitch = clamp(followPitch + dy * PITCH_SENSITIVITY, FOLLOW_MIN_PITCH, FOLLOW_MAX_PITCH);
+      followPitch = clamp(followPitch + dy * PITCH_SENSITIVITY * sensScale, FOLLOW_MIN_PITCH, FOLLOW_MAX_PITCH);
     } else {
-      orbitPitch = clamp(orbitPitch + dy * PITCH_SENSITIVITY, ORBIT_MIN_PITCH, ORBIT_MAX_PITCH);
+      orbitPitch = clamp(orbitPitch + dy * PITCH_SENSITIVITY * sensScale, ORBIT_MIN_PITCH, ORBIT_MAX_PITCH);
     }
   }
 
   function onPointerUp(e) {
-    if (!isPointerDown || e.pointerId !== activePointerId) return;
+    const rec = activePointers.get(e.pointerId);
+    if (!rec) return;
 
-    const totalDist = Math.hypot(e.clientX - downX, e.clientY - downY);
-    if (totalDist > DRAG_THRESHOLD_PX) {
+    const threshold = rec.type === 'touch' ? TOUCH_DRAG_THRESHOLD_PX : DRAG_THRESHOLD_PX;
+    const totalDist = Math.hypot(e.clientX - rec.downX, e.clientY - rec.downY);
+    if (totalDist > threshold) {
       lastInteractionDragged = true;
     }
 
-    isPointerDown = false;
-    activePointerId = null;
-    dragActive = false;
+    activePointers.delete(e.pointerId);
+    if (activePointers.size < 2) {
+      lastPinchDist = null;
+    }
   }
 
   function onWheel(e) {
@@ -534,9 +575,8 @@ export function createPlayer(scene, camera, domElement) {
 
   function onBlur() {
     clearKeys();
-    isPointerDown = false;
-    activePointerId = null;
-    dragActive = false;
+    activePointers.clear();
+    lastPinchDist = null;
   }
 
   if (typeof window !== 'undefined') {
@@ -783,16 +823,19 @@ export function createPlayer(scene, camera, domElement) {
       return;
     }
 
-    // Read movement input relative to horizontal camera yaw
-    const inputForward = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
-    const inputRight = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    // Read keyboard + analog touch joystick input relative to horizontal camera yaw
+    const keyForward = (keys.forward ? 1 : 0) - (keys.backward ? 1 : 0);
+    const keyRight = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    const rawForward = clamp(keyForward + analog.forward, -1, 1);
+    const rawRight = clamp(keyRight + analog.right, -1, 1);
+    const analogMag = Math.min(1, Math.hypot(rawRight, rawForward));
 
     // Camera horizontal basis: forward = (-sin(yaw), 0, -cos(yaw)), right = (cos(yaw), 0, -sin(yaw))
     const sinYaw = Math.sin(camYaw);
     const cosYaw = Math.cos(camYaw);
 
-    let moveX = -sinYaw * inputForward + cosYaw * inputRight;
-    let moveZ = -cosYaw * inputForward - sinYaw * inputRight;
+    let moveX = -sinYaw * rawForward + cosYaw * rawRight;
+    let moveZ = -cosYaw * rawForward - sinYaw * rawRight;
 
     const inputLen = Math.hypot(moveX, moveZ);
     if (inputLen > 1e-5) {
@@ -800,7 +843,8 @@ export function createPlayer(scene, camera, domElement) {
       moveZ /= inputLen;
     }
 
-    const maxSpeed = keys.sprint ? SPRINT_SPEED : WALK_SPEED;
+    const isSprinting = keys.sprint || analog.sprint;
+    const maxSpeed = (isSprinting ? SPRINT_SPEED : WALK_SPEED) * (analogMag > 0.04 ? analogMag : 0);
     const targetVx = moveX * maxSpeed;
     const targetVz = moveZ * maxSpeed;
 
@@ -928,6 +972,24 @@ export function createPlayer(scene, camera, domElement) {
     updateCamera(0, true);
   }
 
+  function setAnalogMove(right, forward, sprint = false) {
+    const r = Number.isFinite(right) ? clamp(right, -1, 1) : 0;
+    const f = Number.isFinite(forward) ? clamp(forward, -1, 1) : 0;
+    const mag = Math.hypot(r, f);
+    if (mag > 1) {
+      analog.right = r / mag;
+      analog.forward = f / mag;
+    } else {
+      analog.right = r;
+      analog.forward = f;
+    }
+    analog.sprint = Boolean(sprint) && mag > 0.1;
+  }
+
+  function triggerJump() {
+    state.jumpBufferTimer = JUMP_BUFFER_TIME;
+  }
+
   function wasDragging() {
     return lastInteractionDragged;
   }
@@ -961,6 +1023,8 @@ export function createPlayer(scene, camera, domElement) {
     getPosition,
     getYaw,
     teleport,
+    setAnalogMove,
+    triggerJump,
     wasDragging,
     dispose,
   };

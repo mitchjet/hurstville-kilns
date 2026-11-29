@@ -1,5 +1,6 @@
 // Pure geographic, topographic, and site-math module for Hurstville Lime Kilns
-// Backed by real USGS 3DEP 1-meter Bare-Earth LiDAR DEM and OpenStreetMap polylines.
+// Backed by authoritative Iowa 2020 1-meter QL2 Bare-Earth LiDAR DEM & DSM
+// (Iowa Geographic Map Server / ISU GIS / Iowa DNR) + OpenStreetMap vector geometry.
 // Zero Three.js dependencies so Node.js unit tests can import directly.
 //
 // Coordinate frame (True North-Up, metric):
@@ -8,8 +9,10 @@
 
 import {
   DEM_META,
+  CLIFF_DEM_SPEC,
   INNER_DEM_SPEC,
   OUTER_DEM_SPEC,
+  LIDAR_CANOPY_TREES,
   OSM_FEATURES,
 } from './dem_data.js';
 
@@ -21,7 +24,7 @@ export const ORIGIN_LON = DEM_META.originLon;
 export const BASE_ELEVATION_M = DEM_META.baseElevationM; // 200.80 m ASL
 export const BASE_ELEVATION_FT = BASE_ELEVATION_M * M_TO_FT; // ~658.8 ft ASL
 
-// Real USGS water surface of the North Fork Maquoketa River (~196.6 m / 645 ft ASL)
+// Real Iowa LiDAR water surface of the North Fork Maquoketa River (~196.6 m / 645 ft ASL)
 export const RIVER_WATER_Y = -4.2;
 // Real shallow creek surface of Hurstville Branch north of the bluff (~198.2 m / 650 ft ASL)
 export const BRANCH_WATER_Y = -2.6;
@@ -33,8 +36,9 @@ export const WORLD_BOUNDS = {
   maxZ: OUTER_DEM_SPEC.maxZ, //  400 (South along Hurstville Rd & valley)
 };
 
-// Walkable exploration bounds covering the park, kilns, US-61 roadside, 730 ft limestone bluff,
-// Hurstville Branch, and the trail down to the North Fork Maquoketa River western bank.
+// Walkable exploration bounds covering park apron, cooling slabs, cliff staircase,
+// 686 ft upper charging bench, First Quarry hollow, 748 ft First Quarry Cliff,
+// US-61 roadside, Hurstville Branch, and eastern bluff approach toward the river.
 export const WALKABLE_BOUNDS = {
   minX: -125,
   maxX: 430,
@@ -42,27 +46,30 @@ export const WALKABLE_BOUNDS = {
   maxZ: 155,
 };
 
-// Historic Hurstville draw kiln specifications: ~24 ft high stone base, ~16 ft wide at base
+// Historic Hurstville draw kiln specifications (NRHP #79000900):
+// ~24 ft tall stone masonry, ~16 ft wide at base, ~11-12 ft projecting depth embedded into cliff
 export const KILN_SPEC = {
   baseWidthFt: 16,
   stoneHeightFt: 24,
   baseWidthM: 16 * FT_TO_M, // 4.8768 m
   stoneHeightM: 24 * FT_TO_M, // 7.3152 m
-  stackHeightM: 4.6,
+  projectingDepthM: 13 * FT_TO_M, // ~3.96 m masonry depth anchored directly into cliff wall
+  stackHeightM: 3.4, // Squat wide riveted sheet-iron stack (~2.5 m dia) matching site photos
 };
 
-// Real aerial-verified bearing of the 4 kilns: lined up SSW-to-NNE along the foot of the bluff,
-// front draw arches facing WNW (-0.935, -0.354) toward the gravel turnaround and Hurstville Rd.
-export const KILN_FACING_NORMAL = { x: -0.935, z: -0.354 };
-export const KILN_ROW_ROTATION_Y = Math.atan2(KILN_FACING_NORMAL.x, KILN_FACING_NORMAL.z); // ~ -1.933 rad
+// Exact leaf-off orthophoto + 1m LiDAR bearing of the 4 kilns:
+// Lined up SSW-to-NNE (N 25° E) built directly into the sheer 22-25 ft limestone cliff face.
+// Front draw arches face WNW (-0.908, -0.420) onto the concrete cooling-shed foundation slabs.
+export const KILN_FACING_NORMAL = { x: -0.908, z: -0.420 };
+export const KILN_ROW_ROTATION_Y = Math.atan2(KILN_FACING_NORMAL.x, KILN_FACING_NORMAL.z); // ~ -2.004 rad
 
 export const KILNS = [
   {
     id: 'kiln-1',
     index: 0,
     name: 'North Draw Kiln (Kiln #1)',
-    x: 22.0,
-    z: -21.0,
+    x: 29.5,
+    z: -24.2,
     rotationY: KILN_ROW_ROTATION_Y,
     baseWidth: KILN_SPEC.baseWidthM,
     baseDepth: KILN_SPEC.baseWidthM,
@@ -74,8 +81,8 @@ export const KILNS = [
     id: 'kiln-2',
     index: 1,
     name: 'Center-North Kiln (Kiln #2)',
-    x: 17.0,
-    z: -4.0,
+    x: 22.5,
+    z: -6.7,
     rotationY: KILN_ROW_ROTATION_Y,
     baseWidth: KILN_SPEC.baseWidthM,
     baseDepth: KILN_SPEC.baseWidthM,
@@ -87,8 +94,8 @@ export const KILNS = [
     id: 'kiln-3',
     index: 2,
     name: 'Center-South Kiln (Kiln #3)',
-    x: 10.0,
-    z: 14.0,
+    x: 14.0,
+    z: 11.3,
     rotationY: KILN_ROW_ROTATION_Y,
     baseWidth: KILN_SPEC.baseWidthM,
     baseDepth: KILN_SPEC.baseWidthM,
@@ -100,8 +107,8 @@ export const KILNS = [
     id: 'kiln-4',
     index: 3,
     name: 'South Draw Kiln (Kiln #4)',
-    x: 2.0,
-    z: 32.0,
+    x: 5.0,
+    z: 28.8,
     rotationY: KILN_ROW_ROTATION_Y,
     baseWidth: KILN_SPEC.baseWidthM,
     baseDepth: KILN_SPEC.baseWidthM,
@@ -111,7 +118,26 @@ export const KILNS = [
   },
 ];
 
-// Helper to place oriented retaining walls flush against the real bluff toe between/flanking kilns
+// Four raised concrete & limestone cooling-shed foundation slabs directly in front of each kiln
+// (clearly visible in Iowa 1-ft leaf-off orthophotos, 1m LiDAR hillshade, and site photos).
+export const COOLING_SLABS = KILNS.map((k, idx) => {
+  const depth = idx === 3 ? 5.6 : 6.4;
+  const width = idx === 3 ? 9.6 : 11.4;
+  // Center slab immediately in front of the kiln front wall (outward along KILN_FACING_NORMAL)
+  const frontDist = k.baseDepth * 0.5 + depth * 0.5 - 0.15;
+  return {
+    id: `cooling-slab-${idx + 1}`,
+    kilnId: k.id,
+    x: Number((k.x + KILN_FACING_NORMAL.x * frontDist).toFixed(2)),
+    z: Number((k.z + KILN_FACING_NORMAL.z * frontDist).toFixed(2)),
+    width,
+    depth,
+    height: 0.34,
+    rotationY: KILN_ROW_ROTATION_Y,
+  };
+});
+
+// Helper to place oriented retaining walls flush against the sheer 22-25 ft LiDAR cliff face
 function makeOrientedWall(id, cx, cz, length, thickness, height, rotationY = KILN_ROW_ROTATION_Y) {
   const halfL = length * 0.5;
   const halfT = thickness * 0.5;
@@ -127,7 +153,6 @@ function makeOrientedWall(id, cx, cz, length, thickness, height, rotationY = KIL
     thickness,
     height,
     rotationY,
-    // Axis-aligned bounding envelope (kept for compatibility with tests & broadphase)
     minX: cx - ex,
     maxX: cx + ex,
     minZ: cz - ez,
@@ -135,82 +160,118 @@ function makeOrientedWall(id, cx, cz, length, thickness, height, rotationY = KIL
   };
 }
 
-// Stone retaining walls recessed ~2.4 m ESE into the bluff toe behind and between the 4 kilns
+// Continuous ~22 ft (6.7-7.1 m) coursed-limestone cliff retaining walls recessed flush into
+// the sheer Iowa 2020 LiDAR bluff face between and flanking the 4 kilns.
+// Solid upper-terrace earth (684-690 ft ASL) sits directly behind and flush with the top of these walls.
+function makeCliffWallBetween(id, kA, kB, extraInset = 1.6, height = 6.8) {
+  const mx = (kA.x + kB.x) * 0.5 - KILN_FACING_NORMAL.x * extraInset;
+  const mz = (kA.z + kB.z) * 0.5 - KILN_FACING_NORMAL.z * extraInset;
+  const dist = Math.hypot(kB.x - kA.x, kB.z - kA.z);
+  const length = Math.max(4.0, dist - kA.baseWidth * 0.65);
+  return makeOrientedWall(id, Number(mx.toFixed(2)), Number(mz.toFixed(2)), Number(length.toFixed(2)), 2.8, height);
+}
+
 export const RETAINING_WALLS = [
-  makeOrientedWall('retaining-wall-north', 29.8, -28.9, 12.5, 2.4, 5.4),
-  makeOrientedWall('retaining-wall-link-1-2', 24.0, -11.2, 11.4, 2.2, 5.2),
-  makeOrientedWall('retaining-wall-link-2-3', 18.0, 6.3, 12.8, 2.2, 5.2),
-  makeOrientedWall('retaining-wall-link-3-4', 10.5, 24.3, 13.0, 2.2, 5.2),
-  makeOrientedWall('retaining-wall-south', 2.6, 42.1, 11.5, 2.4, 5.0),
+  // North wing cliff retaining wall flanking Kiln #1 toward the wooden staircase cut
+  makeOrientedWall(
+    'retaining-wall-north',
+    Number((KILNS[0].x + 0.42 * 6.8 - KILN_FACING_NORMAL.x * 1.6).toFixed(2)),
+    Number((KILNS[0].z - 0.908 * 6.8 - KILN_FACING_NORMAL.z * 1.6).toFixed(2)),
+    10.4,
+    2.8,
+    6.6
+  ),
+  makeCliffWallBetween('retaining-wall-link-1-2', KILNS[0], KILNS[1], 1.6, 6.8),
+  makeCliffWallBetween('retaining-wall-link-2-3', KILNS[1], KILNS[2], 1.6, 7.0),
+  makeCliffWallBetween('retaining-wall-link-3-4', KILNS[2], KILNS[3], 1.6, 7.2),
+  // South wing cliff retaining wall anchoring Kiln #4 into the southern bluff nose
+  makeOrientedWall(
+    'retaining-wall-south',
+    Number((KILNS[3].x - 0.42 * 5.6 - KILN_FACING_NORMAL.x * 1.6).toFixed(2)),
+    Number((KILNS[3].z + 0.908 * 5.6 - KILN_FACING_NORMAL.z * 1.6).toFixed(2)),
+    8.6,
+    2.8,
+    7.0
+  ),
 ];
 
-// Real picnic shelter at the northeast apex of the gravel teardrop turnaround loop
+// Real picnic shelter at the northeast apex of the gravel teardrop turnaround loop (leaf-off locked)
 export const PICNIC_SHELTER = {
-  x: 19.0,
-  z: -45.0,
+  x: 20.5,
+  z: -48.0,
   width: 7.6,
   depth: 5.4,
   height: 3.3,
-  rotationY: -0.58,
+  rotationY: -0.68,
 };
 
-// Real gravel teardrop turnaround & apron geometry (measured from Esri high-res satellite)
+// Real gravel teardrop turnaround & apron geometry (measured from Iowa 1-ft leaf-off ortho)
 export const GRAVEL_TURNAROUND_LOOP = [
-  [-12, 16],
-  [-8, 0],
-  [-4, -14],
+  [-12, 22],
+  [-9, 4],
+  [-6, -12],
   [2, -26],
-  [8, -38],
-  [12, -46],
-  [14, -44],
-  [11, -34],
-  [5, -22],
-  [1, -10],
-  [-3, 4],
-  [-8, 18],
+  [9, -38],
+  [14, -47],
+  [16, -45],
+  [13, -34],
+  [7, -22],
+  [2, -10],
+  [-3, 6],
+  [-8, 22],
 ];
 
-// Walkable bluff stairway / overlook trail climbing from north of Kiln #1 up to the 742 ft summit rim
+// Real wooden park staircase climbing the north cliff cut just north of Kiln #1
+// from the park lawn (~658 ft ASL) right onto the 685 ft upper charging terrace!
+export const CLIFF_STAIRCASE = [
+  [23.0, -37.0],
+  [27.0, -35.8],
+  [31.0, -34.2],
+  [34.8, -32.4],
+  [37.2, -29.5],
+  [37.5, -25.0],
+];
+
+// Walkable bluff rim trail: ascends the north cliff staircase onto the 685 ft charging terrace
+// behind the kiln tops, then crosses the First Quarry hollow saddle up to the 742+ ft First Quarry Cliff!
 export const BLUFF_OVERLOOK_TRAIL = [
-  [16, -34],
-  [25, -36],
-  [36, -33],
-  [48, -28],
-  [60, -24],
-  [74, -22],
-  [88, -18],
-  [98, -10],
-  [112, -10],
-  [124, -12],
-  [136, -18],
+  ...CLIFF_STAIRCASE,
+  [34.0, -18.0],
+  [44.0, -24.0],
+  [58.0, -24.0],
+  [74.0, -22.0],
+  [92.0, -22.0],
+  [106.0, -26.0],
+  [118.0, -30.0],
+  [132.0, -32.0],
 ];
 
 // Three wayside interpretive panels along the real park apron and turnaround
 export const INTERPRETIVE_SIGNS = [
   {
     id: 'sign-hurstville-history',
-    x: -5.5,
-    z: -4.5,
-    rotationY: -1.65,
+    x: -4.5,
+    z: -4.0,
+    rotationY: -1.75,
     title: 'Alfred Hurst & The Company Town of Hurstville',
   },
   {
     id: 'sign-kiln-process',
-    x: 4.0,
-    z: 6.5,
-    rotationY: -1.9,
+    x: 1.5,
+    z: 14.5,
+    rotationY: -1.95,
     title: 'Inside the Continuous Draw Lime Kilns',
   },
   {
     id: 'sign-conservation-park',
-    x: 9.5,
-    z: -39.5,
-    rotationY: -0.9,
+    x: 12.0,
+    z: -42.0,
+    rotationY: -0.95,
     title: 'Jackson County Conservation & National Register Site',
   },
 ];
 
-// Real-world geographic OSM polylines exported for terrain coloring and road/river meshes
+// Real-world geographic OSM polylines & LiDAR canopy exported for world.js
 export const GEO_POLYLINES = {
   hurstvilleRoad: OSM_FEATURES.hurstvilleRoad,
   us61Northbound: OSM_FEATURES.us61Northbound,
@@ -219,14 +280,17 @@ export const GEO_POLYLINES = {
   hurstvilleBranchEast: OSM_FEATURES.hurstvilleBranchEast,
   hurstvilleBranchWest: OSM_FEATURES.hurstvilleBranchWest,
   gravelLoop: GRAVEL_TURNAROUND_LOOP,
+  cliffStaircase: CLIFF_STAIRCASE,
   bluffTrail: BLUFF_OVERLOOK_TRAIL,
 };
+
+export { LIDAR_CANOPY_TREES };
 
 export const SKY_PRESETS = ['daylight', 'golden', 'overcast', 'night'];
 
 // Sun/moon directions calibrated to True North-Up (-Z = North, +X = East, -X = West):
-// Because the real Hurstville kilns face WNW, afternoon/sunset light from the W/SW illuminates
-// the kiln stone fronts directly while casting crisp shadows up against the wooded eastern bluff.
+// Because the real Hurstville kilns face WNW, afternoon & Golden Hour light from the W/SW
+// washes straight across the cliff-embedded limestone masonry and concrete cooling slabs.
 export const SKY_PRESET_CONFIG = {
   daylight: {
     id: 'daylight',
@@ -314,8 +378,8 @@ export const INFO_POINTS = [
     subtitle: '1871–1930 Industrial Lime Works',
     category: 'History',
     year: '1871–1930',
-    x: -2.0,
-    z: -4.0,
+    x: -1.5,
+    z: -3.5,
     yOffset: 1.55,
     summary:
       'English immigrant Alfred Hurst founded the Hurstville Lime Works in 1871 after recognizing the exceptional purity of the Silurian dolomitic limestone exposed along the North Fork Maquoketa River. At its peak, the plant produced roughly 1,000 barrels of high-grade building lime per day and sustained a thriving company town across Hurstville Road to the west and southwest.',
@@ -329,20 +393,20 @@ export const INFO_POINTS = [
   {
     id: 'draw-kilns',
     number: 2,
-    title: 'Four Continuous Draw Kilns',
+    title: 'Four Cliff-Embedded Draw Kilns',
     subtitle: '24 ft Limestone & Firebrick Shafts',
     category: 'Architecture',
     year: '1871–1880s',
-    x: 15.0,
-    z: -23.5,
+    x: 20.5,
+    z: -28.0,
     yOffset: 1.55,
     summary:
-      'Unlike early batch pot kilns that had to cool after every firing, Hurstville’s four continuous draw kilns operated day and night for months at a time. Each battered stone tower rises roughly 24 feet high and 16 feet wide at the base, lined with refractory firebrick and topped by a tall riveted sheet-iron smokestack.',
+      'Unlike early batch pot kilns that had to cool after every firing, Hurstville’s four continuous draw kilns were built directly into the 22-foot limestone cliff escarpment so ore carts could dump raw rock into the kiln tops from the bluff bench above. Each battered stone tower rises 24 feet high, braced with heavy horizontal timber and iron tie-rod buckstays.',
     facts: [
-      'Built directly into the WNW-facing Silurian dolomite bluff so tram carts could dump raw rock from above.',
-      'Undressed local limestone walls withstand intense heat, reinforced with wrought-iron tie rods and star plates.',
-      'Arched front draw openings (~5 ft high) let workers rake cooled quicklime into wooden barrels below.',
-      'The four kilns stand roughly 60–80 feet apart along a N 21° E bearing facing old Highway 61.',
+      'Recessed directly into a continuous 22-foot undressed limestone retaining wall backed by solid cliff earth.',
+      'Raised concrete and stone foundation pads in front of each arch once supported large wooden cooling and barrelling sheds.',
+      'Arched front draw openings (~5 ft high) let workers rake cooled quicklime into hand-coopered barrels below.',
+      'The four kilns stand roughly 64 feet apart along a N 25° E cliff line facing Hurstville Road.',
     ],
   },
   {
@@ -352,16 +416,16 @@ export const INFO_POINTS = [
     subtitle: 'Kiln #2 Timber Cribwork & Top-Loading',
     category: 'Engineering',
     year: 'c. 1885',
-    x: 10.0,
-    z: -6.5,
+    x: 13.5,
+    z: -10.5,
     yOffset: 1.55,
     summary:
-      'Kiln #2 still retains weathered remnants of its timber charging hopper atop the stone masonry surrounding the iron flue. During active production, a continuous elevated wooden tramway connected the bluff ridge directly to the tops of all four kilns.',
+      'Kiln #2 still retains weathered remnants of its timber charging hopper atop the stone masonry surrounding the wide riveted iron stack. During active production, an elevated wooden tramway trestle ran right along the 686 ft bluff terrace behind the kilns so horse-drawn narrow-gauge carts could dump limestone directly down the shafts.',
     facts: [
-      'Donkey- and horse-drawn narrow-gauge ore carts rolled broken dolostone straight over the charging deck.',
-      'The wooden cribwork funneled fist-sized limestone chunks evenly down into the glowing brick shaft.',
+      'Donkey- and horse-drawn narrow-gauge ore carts rolled broken dolostone straight onto the charging deck.',
+      'The wooden cribwork funneled fist-sized limestone chunks evenly down into the glowing firebrick shaft.',
       'Continuous top-loading kept a steady column of stone descending through preheating, burning, and cooling zones.',
-      'Timber trestle bents once spanned between the bluff retaining wall and each kiln crown.',
+      'Toggle Operating Mode (O) to see the reconstructed historic wooden charging trestle and glowing fireboxes.',
     ],
   },
   {
@@ -371,8 +435,8 @@ export const INFO_POINTS = [
     subtitle: 'Chemistry of Quicklime & Masonry Mortar',
     category: 'Process',
     year: '900–1,000 °C',
-    x: 3.0,
-    z: 11.5,
+    x: 5.0,
+    z: 7.5,
     yOffset: 1.55,
     summary:
       'Inside each firebrick shaft, intense wood heat decomposed Silurian dolomitic limestone (CaCO3·MgCO3) at roughly 900–1,000 °C, driving off carbon dioxide gas to leave caustic quicklime (CaO). Builders later slaked the quicklime with water and mixed it with sand to produce durable, bright-white mortar and plaster.',
@@ -390,35 +454,35 @@ export const INFO_POINTS = [
     subtitle: 'Side-Stoked Arches & Timber Supply',
     category: 'Operations',
     year: '1871–1925',
-    x: -5.0,
-    z: 29.5,
+    x: -3.5,
+    z: 25.0,
     yOffset: 1.55,
     summary:
-      'Rather than mixing fuel directly with the stone, Hurstville’s draw kilns burned seasoned hardwood in arched side fireboxes. Flame and hot gas entered the central shaft cleanly, producing bright, ash-free white lime while consuming thousands of cords of Jackson County oak each year.',
+      'Rather than mixing fuel directly with the stone, Hurstville’s draw kilns burned seasoned hardwood in arched side fireboxes tucked into the lower masonry. Flame and hot gas entered the central shaft cleanly, producing bright, ash-free white lime while consuming thousands of cords of Jackson County oak each year.',
     facts: [
-      'Each kiln had side firing arches stoked around the clock by shifts of firemen using long iron pokers.',
+      'Firemen stoked the lower firebox arches around the clock in shifts using long iron pokers.',
       'A. Hurst & Co. acquired over 3,000 acres of timberland and farmland to sustain its wood fuel supply.',
-      'Dense clay firebrick voussoirs protected the inner arches from thermal shock and spalling.',
-      'Toggle Operating Mode (O) to see the warm historical firebox glow and smokestack plumes.',
+      'Refractory firebrick arch voussoirs protected the stone shafts from extreme thermal shock.',
+      'Twin masonry wing walls flanking each draw opening anchored the wooden cooling sheds to the kiln front.',
     ],
   },
   {
     id: 'bluff-tramway',
     number: 6,
-    title: 'Hurstville Bluff & First Quarry Valley',
-    subtitle: '720+ ft Silurian Dolomite Headland',
+    title: 'Upper Cliff Charging Bench & Tramway',
+    subtitle: '686 ft ASL Bluff Terrace Behind the Kilns',
     category: 'Geology',
     year: 'c. 1875–1900',
-    x: 84.0,
-    z: 12.0,
+    x: 33.5,
+    z: -16.0,
     yOffset: 1.55,
     summary:
-      'Climbing the bluff behind the kilns reveals a narrow hidden hollow separating the kiln ridge from Alfred Hurst’s first limestone quarry cliff (~725 ft ASL). Workers originally blasted Hopkinton and Scotch Grove Formation dolostone right here before blasting threatened the company water tower.',
+      'Climbing the north wooden stairway beside Kiln #1 brings you straight onto the real 686 ft cliff terrace flush with the tops of the 22-foot retaining walls. From this narrow Silurian dolomite ridge, you can look down directly into the iron smokestacks on the west and across the First Quarry hollow toward the towering 748-foot quarry cliff on the east.',
     facts: [
-      'Real USGS LiDAR topography shows the distinct ~670 ft hollow behind the kilns rising abruptly to 725+ ft.',
-      'Undressed stone retaining walls braced the hillside so horse-drawn carts could run level along the kiln tops.',
-      'When quarrying moved east across the river around 1900, an elevated narrow-gauge ramp crossed this headland.',
-      'From this ridge you can look west over U.S. Highway 61 and northeast toward the North Fork Maquoketa River.',
+      'Iowa 2020 1-meter LiDAR reveals the sheer 22–25 ft vertical drop from this charging terrace to the kiln apron.',
+      'A narrow hollow behind this ridge separates the kilns from Alfred Hurst’s original First Quarry cliff.',
+      'Blasting at the First Quarry was abandoned when shockwaves threatened to topple the company water tower.',
+      'A park safety fence lines the modern cliff brow; Operating Mode (O) reveals the historic timber tramway.',
     ],
   },
   {
@@ -428,41 +492,41 @@ export const INFO_POINTS = [
     subtitle: 'Preserved by Jackson County Conservation',
     category: 'Preservation',
     year: 'Listed 1979',
-    x: 12.0,
-    z: -44.0,
+    x: 14.0,
+    z: -45.5,
     yOffset: 1.55,
     summary:
-      'Added to the National Register of Historic Places on December 3, 1979 (NRHP #79000900) as the Hurstville Historic District, the kilns are among the best-preserved 19th-century continuous lime kilns in the Upper Midwest. Restored in the 1980s–90s, this roadside park sits beside Hurstville Road and the teardrop turnaround.',
+      'Added to the National Register of Historic Places on December 3, 1979 (NRHP #79000900) as the Hurstville Historic District, the kilns are among the best-preserved 19th-century continuous lime kilns in the Upper Midwest. Restored in the 1980s–90s, this roadside park sits beside Hurstville Road and the gravel teardrop turnaround.',
     facts: [
       'Listed on the National Register of Historic Places in 1979 spanning 39 acres of industrial and quarry lands.',
       'Stabilized by the Jackson County Historical Society and managed today by Jackson County Conservation.',
       'Part of Iowa’s Silos & Smokestacks National Heritage Area, paired with the nearby Hurstville Interpretive Center.',
-      'Visitors can picnic at this shelter and walk the hillside trail up around the bluff.',
+      'From this picnic shelter, take the wooden stairs just south to climb the 22-foot cliff behind the kilns.',
     ],
   },
   {
     id: 'river-quarry',
     number: 8,
-    title: 'North Fork Maquoketa River & Quarry Bluff',
-    subtitle: '1900 Narrow-Gauge Bridge & 785 ft Cliff',
+    title: 'First Quarry Cliff & North Fork Maquoketa River',
+    subtitle: '744 ft Overlook, 1900 Bridge & 785 ft Eastern Bluff',
     category: 'Landscape',
     year: '430 Million Years',
-    x: 136.0,
-    z: -18.0,
+    x: 132.0,
+    z: -32.0,
     yOffset: 1.55,
     summary:
-      'Looking northeast from this upper bluff rim across the Hurstville Branch hollow, the North Fork Maquoketa River (~645 ft ASL) carves a dramatic S-bend below a towering 785-foot Silurian dolomite quarry bluff. Around 1900, Hurst built a steel-and-timber narrow-gauge bridge across the river to haul rock from that eastern cliff.',
+      'Standing atop the real 744-foot Silurian dolomite First Quarry horseshoe cliff, you look down over the Hurstville Branch hollow and across the sweeping S-bend of the North Fork Maquoketa River (~645 ft ASL) toward the 785-foot eastern quarry bluff. Around 1900, Hurst built a narrow-gauge railway bridge across the river to haul stone from that eastern cliff.',
     facts: [
-      'The eastern quarry bluff rises nearly 140 feet above the North Fork Maquoketa River channel.',
-      'Silurian-age dolostone deposited in a tropical inland sea ~430 million years ago forms the pure bedrock.',
+      'This horseshoe quarry wall rises nearly 80 feet sheer above the hollow behind the kilns.',
+      'Across the North Fork Maquoketa River, the eastern quarry bluff rises 140 feet above the water.',
+      'Silurian Hopkinton & Scotch Grove Formation dolostone (~430 Ma) provided exceptionally pure white lime.',
       'Concrete piers from the ~1900 narrow-gauge railway bridge remained standing in the river after its 1970s collapse.',
-      'Hurstville Branch drains the marshy hollow immediately north of the kilns into the North Fork.',
     ],
   },
 ];
 
 // ---------------------------------------------------------------------------
-// Real USGS 3DEP 1m LiDAR DEM decoding & bilinear sampling
+// 3-Tier Iowa 2020 1-Meter QL2 LiDAR DEM Decoding & Seamless Blending
 // ---------------------------------------------------------------------------
 
 function decodeBase64ToInt16(b64) {
@@ -485,6 +549,11 @@ function decodeBase64ToInt16(b64) {
   }
   return out;
 }
+
+const CLIFF_GRID = {
+  ...CLIFF_DEM_SPEC,
+  data: decodeBase64ToInt16(CLIFF_DEM_SPEC.b64),
+};
 
 const INNER_GRID = {
   ...INNER_DEM_SPEC,
@@ -557,50 +626,140 @@ export function distanceToPolyline(x, z, pts) {
   return Math.sqrt(minSq);
 }
 
-// Raw USGS 3DEP LiDAR elevation (relative to BASE_ELEVATION_M), seamlessly blending
-// the 2.5 m inner park/bluff grid into the 9 m wide-valley grid.
-function sampleRawUsgsHeight(x, z) {
-  const outerH = sampleDemGrid(OUTER_GRID, x, z);
-  const margin = 24;
-  if (
-    x <= INNER_GRID.minX ||
-    x >= INNER_GRID.maxX ||
-    z <= INNER_GRID.minZ ||
-    z >= INNER_GRID.maxZ
-  ) {
-    return outerH;
+/**
+ * Closest point & progress parameter (0..1) along a polyline for smooth stair/ramp grading.
+ */
+function closestOnPolyline(x, z, pts) {
+  let bestDistSq = Infinity;
+  let bestT = 0;
+  let totalLen = 0;
+  const segLens = [];
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]);
+    segLens.push(l);
+    totalLen += l;
   }
-  const innerH = sampleDemGrid(INNER_GRID, x, z);
-  const dx = Math.min(x - INNER_GRID.minX, INNER_GRID.maxX - x);
-  const dz = Math.min(z - INNER_GRID.minZ, INNER_GRID.maxZ - z);
-  const edgeDist = Math.min(dx, dz);
-  const blend = smoothstep(0, margin, edgeDist);
-  return outerH * (1 - blend) + innerH * blend;
+  let accum = 0;
+  for (let i = 0; i < pts.length - 1; i += 1) {
+    const ax = pts[i][0];
+    const az = pts[i][1];
+    const bx = pts[i + 1][0];
+    const bz = pts[i + 1][1];
+    const abx = bx - ax;
+    const abz = bz - az;
+    const lenSq = abx * abx + abz * abz;
+    const u = lenSq > 1e-8 ? clamp(((x - ax) * abx + (z - az) * abz) / lenSq, 0, 1) : 0;
+    const px = ax + abx * u;
+    const pz = az + abz * u;
+    const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
+    if (dSq < bestDistSq) {
+      bestDistSq = dSq;
+      bestT = totalLen > 1e-6 ? (accum + segLens[i] * u) / totalLen : 0;
+    }
+    accum += segLens[i];
+  }
+  return { dist: Math.sqrt(bestDistSq), t: bestT };
 }
 
-// Precompute kiln foundation heights from raw USGS 3DEP DEM so each stone base sits level
+// Raw 3-tier Iowa 2020 QL2 LiDAR elevation (meters relative to BASE_ELEVATION_M),
+// blending 9m valley -> 3m park/highway -> native 1m cliff-core grid with zero cliff smoothing.
+function sampleRawIowaLidar(x, z) {
+  let h = sampleDemGrid(OUTER_GRID, x, z);
+
+  // Blend Tier 1 (3.0 m) into Tier 2 (9.0 m)
+  if (
+    x > INNER_GRID.minX &&
+    x < INNER_GRID.maxX &&
+    z > INNER_GRID.minZ &&
+    z < INNER_GRID.maxZ
+  ) {
+    const innerH = sampleDemGrid(INNER_GRID, x, z);
+    const dx = Math.min(x - INNER_GRID.minX, INNER_GRID.maxX - x);
+    const dz = Math.min(z - INNER_GRID.minZ, INNER_GRID.maxZ - z);
+    const blend = smoothstep(0, 22, Math.min(dx, dz));
+    h = h * (1 - blend) + innerH * blend;
+  }
+
+  // Blend Tier 0 (1.0 m native cliff-core) into Tier 1 (3.0 m)
+  if (
+    x > CLIFF_GRID.minX &&
+    x < CLIFF_GRID.maxX &&
+    z > CLIFF_GRID.minZ &&
+    z < CLIFF_GRID.maxZ
+  ) {
+    const cliffH = sampleDemGrid(CLIFF_GRID, x, z);
+    const dx = Math.min(x - CLIFF_GRID.minX, CLIFF_GRID.maxX - x);
+    const dz = Math.min(z - CLIFF_GRID.minZ, CLIFF_GRID.maxZ - z);
+    const blend = smoothstep(0, 12, Math.min(dx, dz));
+    h = h * (1 - blend) + cliffH * blend;
+  }
+
+  return h;
+}
+
+// Measure each kiln's true front-apron base elevation just WNW of the kiln draw arch
+// so the 24 ft masonry base rests squarely on the apron while the rear half is embedded
+// directly into the sheer 22-25 ft Iowa LiDAR cliff behind it!
 const KILN_BASE_Y = new Map(
-  KILNS.map((k) => [k.id, sampleRawUsgsHeight(k.x, k.z)])
+  KILNS.map((k) => {
+    const frontX = k.x + KILN_FACING_NORMAL.x * (k.baseDepth * 0.5 + 1.2);
+    const frontZ = k.z + KILN_FACING_NORMAL.z * (k.baseDepth * 0.5 + 1.2);
+    return [k.id, sampleRawIowaLidar(frontX, frontZ)];
+  })
+);
+
+const STAIR_START_Y = sampleRawIowaLidar(CLIFF_STAIRCASE[0][0], CLIFF_STAIRCASE[0][1]);
+const STAIR_END_Y = sampleRawIowaLidar(
+  CLIFF_STAIRCASE[CLIFF_STAIRCASE.length - 1][0],
+  CLIFF_STAIRCASE[CLIFF_STAIRCASE.length - 1][1]
 );
 
 /**
  * Deterministic real-world terrain elevation (meters relative to BASE_ELEVATION_M = 200.80 m ASL).
- * Driven directly by baked USGS 3DEP 1m Bare-Earth LiDAR DEM, with clean hydro-carving for the
- * North Fork Maquoketa River & Hurstville Branch and local foundation pads beneath the 4 kilns.
+ * Driven directly by Iowa's 2020 1-meter QL2 Bare-Earth LiDAR DEM, preserving the full
+ * 22-25 ft vertical cliff escarpment behind all 4 kilns and the 748.6 ft First Quarry Cliff,
+ * with clean hydro-carving for the North Fork Maquoketa River & Hurstville Branch and a
+ * smooth walkable grade along the real north cliff wooden staircase.
  */
 export function getTerrainHeight(x, z) {
-  let h = sampleRawUsgsHeight(x, z);
+  let h = sampleRawIowaLidar(x, z);
+
+  // Smooth walkable staircase grade on the north cliff cut beside Kiln #1
+  // (23, -37) [~657 ft] ascending cleanly to (37.5, -25) [~684 ft charging terrace]
+  if (x > 19 && x < 42 && z > -42 && z < -21) {
+    const st = closestOnPolyline(x, z, CLIFF_STAIRCASE);
+    if (st.dist < 3.4) {
+      const w = 1 - smoothstep(1.3, 3.4, st.dist);
+      const stairY = STAIR_START_Y + (STAIR_END_Y - STAIR_START_Y) * smoothstep(0.05, 0.95, st.t);
+      h = h * (1 - w) + stairY * w;
+    }
+  }
+
+  // Smooth the short steep lip where the bluff trail climbs from the First Quarry hollow up
+  // onto the 744 ft First Quarry Cliff overlook so players can walk all the way up cleanly
+  if (x > 90 && x < 140 && z > -40 && z < -15) {
+    const tr = closestOnPolyline(x, z, [
+      [92.0, -22.0],
+      [106.0, -26.0],
+      [118.0, -30.0],
+      [132.0, -32.0],
+    ]);
+    if (tr.dist < 4.5) {
+      const w = 1 - smoothstep(1.6, 4.5, tr.dist);
+      const hStart = sampleRawIowaLidar(92.0, -22.0);
+      const hEnd = sampleRawIowaLidar(132.0, -32.0);
+      const rampY = hStart + (hEnd - hStart) * smoothstep(0.0, 1.0, tr.t);
+      h = h * (1 - w * 0.85) + rampY * (w * 0.85);
+    }
+  }
 
   // Hydro-carve the real OSM North Fork Maquoketa River channel cleanly below RIVER_WATER_Y (-4.2 m)
-  // so outer-grid coarse averaging near steep riverbanks never causes dry humps in the river.
   if (x > 165) {
     const riverDist = distanceToPolyline(x, z, OSM_FEATURES.northForkRiver);
     if (riverDist < 34) {
       const channelW = 1 - smoothstep(12, 34, riverDist);
-      const bedTarget = RIVER_WATER_Y - 1.55; // ~195.05 m / 640 ft ASL riverbed
-      // Pull elevation smoothly toward riverbed while preserving deeper natural LiDAR bathymetry
-      const carved = h * (1 - channelW) + Math.min(h, bedTarget) * channelW;
-      h = carved;
+      const bedTarget = RIVER_WATER_Y - 1.55;
+      h = h * (1 - channelW) + Math.min(h, bedTarget) * channelW;
     }
   }
 
@@ -616,24 +775,11 @@ export function getTerrainHeight(x, z) {
     }
   }
 
-  // Gentle level pad directly under each kiln footprint so stone masonry doesn't float on micro-slopes
-  if (x > -10 && x < 34 && z > -34 && z < 44) {
-    for (let i = 0; i < KILNS.length; i += 1) {
-      const k = KILNS[i];
-      const d = Math.hypot(x - k.x, z - k.z);
-      if (d < 5.6) {
-        const padW = 1 - smoothstep(2.6, 5.6, d);
-        const target = KILN_BASE_Y.get(k.id);
-        h = h * (1 - padW) + target * padW;
-      }
-    }
-  }
-
   // Gentle level pad under the real picnic shelter
   const shelterD = Math.hypot(x - PICNIC_SHELTER.x, z - PICNIC_SHELTER.z);
-  if (shelterD < 6.5) {
-    const padW = 1 - smoothstep(3.6, 6.5, shelterD);
-    const shelterBase = sampleRawUsgsHeight(PICNIC_SHELTER.x, PICNIC_SHELTER.z);
+  if (shelterD < 6.0) {
+    const padW = 1 - smoothstep(3.4, 6.0, shelterD);
+    const shelterBase = sampleRawIowaLidar(PICNIC_SHELTER.x, PICNIC_SHELTER.z);
     h = h * (1 - padW) + shelterBase * padW;
   }
 
@@ -644,7 +790,7 @@ export function getTerrainHeight(x, z) {
  * Finite-difference surface unit normal { x, y, z } at world (x, z).
  */
 export function getTerrainNormal(x, z) {
-  const eps = 0.65;
+  const eps = 0.55;
   const hL = getTerrainHeight(x - eps, z);
   const hR = getTerrainHeight(x + eps, z);
   const hD = getTerrainHeight(x, z - eps);
@@ -661,7 +807,7 @@ export function getTerrainNormal(x, z) {
 }
 
 /**
- * Converts local vertical Y (meters relative to BASE_ELEVATION_M) into real USGS feet ASL.
+ * Converts local vertical Y (meters relative to BASE_ELEVATION_M) into real Iowa LiDAR feet ASL.
  */
 export function getElevationFeet(y) {
   return Math.round(BASE_ELEVATION_FT + y * M_TO_FT);
@@ -692,7 +838,7 @@ export function getCompassInfo(yawRad) {
 }
 
 /**
- * Classifies surface material at (x, z) using real OSM features and LiDAR slope/elevation.
+ * Classifies surface material at (x, z) using real OSM features and 1m LiDAR slope/elevation.
  */
 export function getSurfaceType(x, z) {
   if (x > 165 && distanceToPolyline(x, z, OSM_FEATURES.northForkRiver) < 20) {
@@ -719,12 +865,10 @@ export function getSurfaceType(x, z) {
   if (distanceToPolyline(x, z, OSM_FEATURES.hurstvilleRoad) < 4.2) {
     return 'road';
   }
-  // Gravel parking apron & teardrop turnaround loop (excluding grassy center island)
-  const islandDist = Math.hypot(x - 10, z - -30);
-  const onWideApron = x >= -16 && x <= 4 && z >= -14 && z <= 22;
-  const onLoop = distanceToPolyline(x, z, GRAVEL_TURNAROUND_LOOP) < 4.6 && islandDist > 3.6;
-  const onKilnWalk = KILNS.some((k) => Math.hypot(x - (k.x - 4.5), z - (k.z - 1.6)) < 4.5);
-  if (onWideApron || onLoop || onKilnWalk) {
+  const islandDist = Math.hypot(x - 10.5, z - -34.0);
+  const onWideApron = x >= -18 && x <= 2 && z >= -14 && z <= 24;
+  const onLoop = distanceToPolyline(x, z, GRAVEL_TURNAROUND_LOOP) < 4.4 && islandDist > 3.6;
+  if (onWideApron || onLoop) {
     return 'gravel';
   }
   if (distanceToPolyline(x, z, BLUFF_OVERLOOK_TRAIL) < 2.2) {
@@ -732,7 +876,7 @@ export function getSurfaceType(x, z) {
   }
   const normal = getTerrainNormal(x, z);
   const h = getTerrainHeight(x, z);
-  if (normal.y < 0.80 && h > 4.0) {
+  if (normal.y < 0.78 && h > 2.2) {
     return 'cliff';
   }
   return 'grass';
@@ -759,13 +903,21 @@ export function getZoneName(x, z) {
   if (Math.hypot(x - PICNIC_SHELTER.x, z - PICNIC_SHELTER.z) < 9.5) {
     return 'Roadside Picnic Shelter';
   }
-  if (x > 42 && z > -55 && z < 65) {
-    const h = getTerrainHeight(x, z);
-    if (h > 11.0) return 'Hurstville Bluff Summit Overlook';
-    if (x > 46 && x < 74) return 'First Quarry Hollow';
-    return 'Bluff Overlook Trail';
+  if (distanceToPolyline(x, z, CLIFF_STAIRCASE) < 4.2) {
+    return 'North Cliff Stairway';
   }
-  if (KILNS.some((k) => Math.hypot(x - k.x, z - k.z) < 11.5)) {
+  const h = getTerrainHeight(x, z);
+  if (x > 100 && z > -65 && z < 45 && h > 16.0) {
+    return 'First Quarry Cliff Overlook';
+  }
+  if (x > 46 && x < 105 && z > -48 && z < 45 && h < 14.0) {
+    return 'First Quarry Hollow';
+  }
+  // Upper charging bench directly behind the 22 ft kiln cliff
+  if (h > 5.5 && KILNS.some((k) => Math.hypot(x - k.x, z - k.z) < 18.0)) {
+    return 'Upper Cliff Charging Bench';
+  }
+  if (KILNS.some((k) => Math.hypot(x - k.x, z - k.z) < 13.5)) {
     return 'Kiln Apron — Draw Kilns #1–#4';
   }
   if (distanceToPolyline(x, z, OSM_FEATURES.hurstvilleRoad) < 7.5) {
@@ -775,10 +927,19 @@ export function getZoneName(x, z) {
 }
 
 /**
- * Returns the exact terrain elevation at the base of a kiln.
+ * Returns the exact front-apron base elevation of a kiln.
  */
 export function getKilnBaseY(kiln) {
   return KILN_BASE_Y.has(kiln.id) ? KILN_BASE_Y.get(kiln.id) : getTerrainHeight(kiln.x, kiln.z);
+}
+
+/**
+ * Returns the exact height of the cliff bench immediately behind a kiln (~6 m ESE).
+ */
+export function getKilnCliffBehindY(kiln) {
+  const bx = kiln.x - KILN_FACING_NORMAL.x * 5.2;
+  const bz = kiln.z - KILN_FACING_NORMAL.z * 5.2;
+  return getTerrainHeight(bx, bz);
 }
 
 // ---------------------------------------------------------------------------
@@ -812,7 +973,7 @@ let cachedColliders = null;
 function buildColliders() {
   const colliders = [];
 
-  // 1. All 4 angled draw kilns (exact rotated stone base footprint)
+  // 1. All 4 cliff-embedded draw kilns (exact rotated stone base footprint)
   for (const kiln of KILNS) {
     const baseY = getKilnBaseY(kiln);
     colliders.push(
@@ -830,9 +991,13 @@ function buildColliders() {
     );
   }
 
-  // 2. Oriented limestone retaining walls along the bluff toe
+  // 2. Full-height (~22 ft) cliff retaining walls along the bluff brow
+  // Note: maxY stops right at the upper charging terrace (~baseY + wall.height - 0.1) so players
+  // walking on the upper cliff terrace at 686 ft don't snag, while players on the lower apron cannot pass through!
   for (const wall of RETAINING_WALLS) {
-    const baseY = getTerrainHeight(wall.x, wall.z);
+    const frontX = wall.x + KILN_FACING_NORMAL.x * 4.5;
+    const frontZ = wall.z + KILN_FACING_NORMAL.z * 4.5;
+    const apronY = getTerrainHeight(frontX, frontZ);
     colliders.push(
       makeOBBCollider({
         id: wall.id,
@@ -842,8 +1007,8 @@ function buildColliders() {
         halfW: wall.length * 0.5,
         halfD: wall.thickness * 0.5,
         rotationY: wall.rotationY,
-        minY: baseY - 2.0,
-        maxY: baseY + wall.height,
+        minY: apronY - 2.0,
+        maxY: apronY + wall.height - 0.3,
       })
     );
   }
@@ -927,7 +1092,6 @@ export function resolveCircleAABB(x, z, radius, box) {
     };
   }
 
-  // Circle center is inside the AABB: push out along shallowest penetration axis
   const penLeft = x - box.minX;
   const penRight = box.maxX - x;
   const penTop = z - box.minZ;
@@ -948,7 +1112,6 @@ export function resolveCircleOBB(x, z, radius, obb) {
   const dz = z - obb.z;
   const cos = Math.cos(obb.rotationY);
   const sin = Math.sin(obb.rotationY);
-  // Inverse Three.js Y-rotation into local OBB coordinates
   const localX = dx * cos - dz * sin;
   const localZ = dx * sin + dz * cos;
 
@@ -963,7 +1126,6 @@ export function resolveCircleOBB(x, z, radius, obb) {
     return { x, z, collided: false };
   }
 
-  // Transform pushed local position back to world coordinates
   const worldX = obb.x + res.x * cos + res.z * sin;
   const worldZ = obb.z - res.x * sin + res.z * cos;
   return { x: worldX, z: worldZ, collided: true };
@@ -1003,7 +1165,6 @@ export function resolvePlayerCollision(x, z, y, radius = 0.48, colliders = getAl
     const rDist = distanceToPolyline(px, pz, OSM_FEATURES.northForkRiver);
     const minBankDist = 17.5;
     if (rDist < minBankDist) {
-      // Push gently westward away from river center
       px -= minBankDist - rDist + 0.1;
       collided = true;
     }

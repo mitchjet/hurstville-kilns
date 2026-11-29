@@ -502,6 +502,8 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
   const elBtnAudio = document.getElementById('btn-audio');
   const elBtnAudioLabel = document.getElementById('btn-audio-label');
 
+  const elTitlePanel = document.querySelector('.hud-title-panel');
+  const elBtnTelemetryToggle = document.getElementById('btn-telemetry-toggle');
   const elBtnFieldGuide = document.getElementById('btn-field-guide');
   const elBtnCloseGuide = document.getElementById('btn-close-guide');
   const elDrawer = document.getElementById('field-guide-drawer');
@@ -538,6 +540,7 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
   const wireGeo = new THREE.OctahedronGeometry(0.41, 0);
   const ringGeo = new THREE.RingGeometry(0.52, 0.67, 32);
   const rippleGeo = new THREE.RingGeometry(0.68, 0.78, 32);
+  const touchSphereGeo = new THREE.SphereGeometry(0.88, 10, 8);
 
   const plinthMat = new THREE.MeshStandardMaterial({
     color: 0x8e8677,
@@ -571,6 +574,7 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
     wireGeo,
     ringGeo,
     rippleGeo,
+    touchSphereGeo,
   ];
   const disposableMats = [plinthMat, postMat, plateMat, hitMat];
 
@@ -698,15 +702,21 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
     rippleRing.position.y = 0.05;
     root.add(rippleRing);
 
-    // Generous invisible click cylinder covering plinth + floating beacon
-    const hitHeight = yOffset + 0.85;
-    const hitGeo = new THREE.CylinderGeometry(0.68, 0.68, hitHeight, 8);
+    // Generous invisible click cylinder + enlarged touch hit-sphere for phone taps
+    const hitHeight = yOffset + 0.95;
+    const hitGeo = new THREE.CylinderGeometry(0.82, 0.82, hitHeight, 8);
     disposableGeos.push(hitGeo);
     const hitVolume = new THREE.Mesh(hitGeo, hitMat);
     hitVolume.position.y = hitHeight * 0.5;
     hitVolume.userData.infoPointId = point.id;
     root.add(hitVolume);
     hitMeshes.push(hitVolume);
+
+    const touchHitSphere = new THREE.Mesh(touchSphereGeo, hitMat);
+    touchHitSphere.position.y = yOffset;
+    touchHitSphere.userData.infoPointId = point.id;
+    root.add(touchHitSphere);
+    hitMeshes.push(touchHitSphere);
 
     plaquesGroup.add(root);
 
@@ -782,6 +792,12 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
     marker.auraMat.color.setHex(style.aura);
   }
 
+  function syncOverlayBodyClass() {
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.toggle('has-overlay-open', drawerOpen || modalOpen);
+    }
+  }
+
   function setDrawerOpen(nextOpen) {
     drawerOpen = Boolean(nextOpen);
     if (elDrawer) {
@@ -791,6 +807,7 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
     if (elBtnFieldGuide) {
       elBtnFieldGuide.setAttribute('aria-expanded', String(drawerOpen));
     }
+    syncOverlayBodyClass();
   }
 
   function teleportToPoint(point) {
@@ -1009,6 +1026,7 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
       elModal.classList.add('is-open');
       elModal.setAttribute('aria-hidden', 'false');
     }
+    syncOverlayBodyClass();
 
     syncHud();
     return point;
@@ -1035,6 +1053,7 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
       elModal.classList.remove('is-open');
       elModal.setAttribute('aria-hidden', 'true');
     }
+    syncOverlayBodyClass();
   }
 
   function isModalOpen() {
@@ -1067,6 +1086,15 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
   }
 
   function onPointerMove(e) {
+    if (e.pointerType === 'touch') {
+      if (hoveredPointId !== null) {
+        hoveredPointId = null;
+        domElement.style.cursor = '';
+      }
+      hideTooltip();
+      return;
+    }
+
     if (modalOpen) {
       if (hoveredPointId !== null) {
         hoveredPointId = null;
@@ -1131,6 +1159,15 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
     setDrawerOpen(false);
   }
 
+  function onTelemetryToggle() {
+    if (elBtnTelemetryToggle) elBtnTelemetryToggle.blur();
+    if (!elTitlePanel) return;
+    const expanded = elTitlePanel.classList.toggle('is-telemetry-expanded');
+    if (elBtnTelemetryToggle) {
+      elBtnTelemetryToggle.setAttribute('aria-expanded', String(expanded));
+    }
+  }
+
   function onModalBackdropClick(e) {
     if (e.target === elModal) {
       closeInfoModal();
@@ -1153,6 +1190,7 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
 
   if (elBtnFieldGuide) elBtnFieldGuide.addEventListener('click', onFieldGuideToggle);
   if (elBtnCloseGuide) elBtnCloseGuide.addEventListener('click', onCloseGuideClick);
+  if (elBtnTelemetryToggle) elBtnTelemetryToggle.addEventListener('click', onTelemetryToggle);
   if (elModal) elModal.addEventListener('click', onModalBackdropClick);
   if (elModalClose) elModalClose.addEventListener('click', onModalCloseClick);
   if (elModalDone) elModalDone.addEventListener('click', onModalCloseClick);
@@ -1243,6 +1281,7 @@ export function createGameplay({ scene, camera, domElement, world, player }) {
 
     if (elBtnFieldGuide) elBtnFieldGuide.removeEventListener('click', onFieldGuideToggle);
     if (elBtnCloseGuide) elBtnCloseGuide.removeEventListener('click', onCloseGuideClick);
+    if (elBtnTelemetryToggle) elBtnTelemetryToggle.removeEventListener('click', onTelemetryToggle);
     if (elModal) elModal.removeEventListener('click', onModalBackdropClick);
     if (elModalClose) elModalClose.removeEventListener('click', onModalCloseClick);
     if (elModalDone) elModalDone.removeEventListener('click', onModalCloseClick);

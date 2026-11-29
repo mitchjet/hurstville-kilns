@@ -26,11 +26,16 @@ function init() {
   const width = Math.max(1, container.clientWidth || window.innerWidth);
   const height = Math.max(1, container.clientHeight || window.innerHeight);
 
+  const isCoarsePointer =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: coarse)').matches;
+
   const renderer = new THREE.WebGLRenderer({
-    antialias: true,
+    antialias: !isCoarsePointer || (window.devicePixelRatio || 1) < 2,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isCoarsePointer ? 1.5 : 2));
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -53,6 +58,117 @@ function init() {
     world,
     player,
   });
+
+  // Activate touch UI cleanly on first touch pointer anywhere on screen
+  if (isCoarsePointer) {
+    document.body.classList.add('is-touch-active');
+  }
+  window.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType === 'touch') {
+        document.body.classList.add('is-touch-active');
+      }
+    },
+    { passive: true }
+  );
+
+  // Wire left-thumb virtual analog joystick (outer >82% radius activates sprint)
+  const elJoystick = document.getElementById('touch-joystick');
+  const elJoystickNub = document.getElementById('touch-joystick-nub');
+  if (elJoystick && elJoystickNub) {
+    let joyPointerId = null;
+    let joyCenterX = 0;
+    let joyCenterY = 0;
+    let joyMaxRadius = 42;
+
+    const resetJoystick = () => {
+      joyPointerId = null;
+      elJoystick.classList.remove('is-active', 'is-sprinting');
+      elJoystickNub.style.transform = 'translate3d(0px, 0px, 0px)';
+      player.setAnalogMove(0, 0, false);
+    };
+
+    const updateJoystickFromClient = (clientX, clientY) => {
+      const dx = clientX - joyCenterX;
+      const dy = clientY - joyCenterY;
+      const dist = Math.hypot(dx, dy);
+      const clampedDist = Math.min(dist, joyMaxRadius);
+      const angle = Math.atan2(dy, dx);
+      const offsetX = dist > 0.001 ? Math.cos(angle) * clampedDist : 0;
+      const offsetY = dist > 0.001 ? Math.sin(angle) * clampedDist : 0;
+
+      elJoystickNub.style.transform = `translate3d(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0px)`;
+
+      const normMag = joyMaxRadius > 0 ? clampedDist / joyMaxRadius : 0;
+      if (normMag < 0.14) {
+        elJoystick.classList.remove('is-sprinting');
+        player.setAnalogMove(0, 0, false);
+        return;
+      }
+
+      const right = offsetX / joyMaxRadius;
+      const forward = -offsetY / joyMaxRadius;
+      const isSprint = normMag > 0.82;
+      elJoystick.classList.toggle('is-sprinting', isSprint);
+      player.setAnalogMove(right, forward, isSprint);
+    };
+
+    elJoystick.addEventListener('pointerdown', (e) => {
+      if (joyPointerId !== null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const rect = elJoystick.getBoundingClientRect();
+      joyCenterX = rect.left + rect.width * 0.5;
+      joyCenterY = rect.top + rect.height * 0.5;
+      joyMaxRadius = Math.max(24, rect.width * 0.37);
+      joyPointerId = e.pointerId;
+      elJoystick.classList.add('is-active');
+      if (typeof elJoystick.setPointerCapture === 'function') {
+        try {
+          elJoystick.setPointerCapture(e.pointerId);
+        } catch {
+          // Synthetic pointer events in tests may not support capture
+        }
+      }
+      updateJoystickFromClient(e.clientX, e.clientY);
+    });
+
+    elJoystick.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      updateJoystickFromClient(e.clientX, e.clientY);
+    });
+
+    const onJoyRelease = (e) => {
+      if (e.pointerId !== joyPointerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      resetJoystick();
+    };
+
+    elJoystick.addEventListener('pointerup', onJoyRelease);
+    elJoystick.addEventListener('pointercancel', onJoyRelease);
+    window.addEventListener('blur', resetJoystick);
+  }
+
+  // Wire right-thumb mobile Jump button
+  const elBtnTouchJump = document.getElementById('btn-touch-jump');
+  if (elBtnTouchJump) {
+    elBtnTouchJump.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      elBtnTouchJump.classList.add('is-pressed');
+      player.triggerJump();
+    });
+    const clearJumpPress = (e) => {
+      e.stopPropagation();
+      elBtnTouchJump.classList.remove('is-pressed');
+    };
+    elBtnTouchJump.addEventListener('pointerup', clearJumpPress);
+    elBtnTouchJump.addEventListener('pointercancel', clearJumpPress);
+  }
 
   function cycleSkyPreset() {
     const next = getNextSkyPreset(world.getSkyPreset());
@@ -153,7 +269,7 @@ function init() {
     }
   });
 
-  // Handle viewport resize
+  // Handle viewport resize (including mobile orientation changes / dynamic address bar)
   function onResize() {
     const w = Math.max(1, container.clientWidth || window.innerWidth);
     const h = Math.max(1, container.clientHeight || window.innerHeight);
@@ -162,6 +278,9 @@ function init() {
     renderer.setSize(w, h);
   }
   window.addEventListener('resize', onResize);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', onResize);
+  }
 
   // Public inspection & control API
   window.__HURSTVILLE__ = {
@@ -199,6 +318,12 @@ function init() {
       player.teleport(x, z, yaw);
       gameplay.syncHud();
       return player.getPosition();
+    },
+    setAnalogMove(right, forward, sprint) {
+      player.setAnalogMove(right, forward, sprint);
+    },
+    triggerJump() {
+      player.triggerJump();
     },
     getState() {
       const pos = player.getPosition();
